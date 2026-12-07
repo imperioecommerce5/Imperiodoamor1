@@ -1,0 +1,59 @@
+import { randomUUID } from 'node:crypto';
+const people={rhuan:'Rhuan',anne:'Anne'};
+const phrases=['Que tal um tempo a dois?','Estou com saudade de você!','Bora marcar um encontro?'];
+const prefix='imperio-amor:v2:'+(['preview','development'].includes(process.env.VERCEL_ENV)?process.env.VERCEL_ENV:'production');
+const key=prefix+':data';
+const cookie='imperio_amor_profile';
+const ttl=60*60*24*30;
+const fail=(status,message)=>Object.assign(new Error(message),{status});
+const dayNow=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+function settings(){
+ const pairs=[['STORAGE_REST_API_URL','STORAGE_REST_API_TOKEN'],['STORAGE_REDIS_REST_URL','STORAGE_REDIS_REST_TOKEN'],['STORAGE_REST_URL','STORAGE_REST_TOKEN'],['STORAGE_KV_REST_API_URL','STORAGE_KV_REST_API_TOKEN'],['STORAGE_UPSTASH_REDIS_REST_URL','STORAGE_UPSTASH_REDIS_REST_TOKEN'],['KV_REST_API_URL','KV_REST_API_TOKEN'],['UPSTASH_REDIS_REST_URL','UPSTASH_REDIS_REST_TOKEN']];
+ const pair=pairs.find(([u,t])=>process.env[u]&&process.env[t]);
+ if(!pair)throw fail(503,'Configuração pendente na Vercel. Confira as variáveis do banco Upstash.');
+ const url=process.env[pair[0]];if(!url.startsWith('https://'))throw fail(503,'URL REST do banco inválida.');
+ return {url,token:process.env[pair[1]],};
+}
+async function redis(cfg,...command){
+ const r=await fetch(cfg.url,{method:'POST',headers:{Authorization:'Bearer '+cfg.token,'Content-Type':'application/json'},body:JSON.stringify(command),signal:AbortSignal.timeout(8000)});
+ const j=await r.json();if(!r.ok||j.error)throw fail(503,'Não foi possível acessar o banco. Confira a integração Upstash.');return j.result;
+}
+// Profile selection only: this cookie is not authentication.
+function session(req){const raw=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1);return Object.hasOwn(people,raw)?raw:null;}
+function setCookie(res,value,maxAge){res.setHeader('Set-Cookie',`${cookie}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`)}
+const other=who=>who==='rhuan'?'anne':'rhuan';
+const parse=v=>{try{return JSON.parse(v)}catch{return null}};
+function validDay(s){if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s)||s>'9999-12-31'||s<'1900-01-01')return false;const d=new Date(s+'T00:00:00Z');return !isNaN(d)&&d.toISOString().slice(0,10)===s&&s<=dayNow()}
+async function state(cfg,who){
+ const raw=await redis(cfg,'HGETALL',key);const entries=Array.isArray(raw)?Object.fromEntries(Array.from({length:raw.length/2},(_,i)=>[raw[i*2],raw[i*2+1]])):raw||{};
+ const day=dayNow(),my=parse(entries['d:'+who]),their=parse(entries['d:'+other(who)]);const mine=my?.day===day?my.level:null;
+ return {user:{uid:who,name:people[who]},day,moments:Object.keys(entries).filter(k=>k.startsWith('m:')).map(k=>k.slice(2)).sort(),mine,theirs:mine!==null&&their?.day===day?their.level:null,invites:Object.entries(entries).filter(([k])=>k.startsWith('i:')).map(([,v])=>parse(v)).filter(Boolean).sort((a,b)=>b.createdAt-a.createdAt),reminders:entries['r:'+who]==='1'};
+}
+const inviteScript=`local values=redis.call('HGETALL',KEYS[1]); for i=1,#values,2 do if string.sub(values[i],1,2)=='i:' then local v=cjson.decode(values[i+1]); if v.from==ARGV[1] and v.status=='pending' then return 0 end end end; redis.call('HSET',KEYS[1],ARGV[2],ARGV[3]); return 1`;
+const replyScript=`local raw=redis.call('HGET',KEYS[1],ARGV[1]); if not raw then return 0 end; local v=cjson.decode(raw); if v.status~='pending' then return 0 end; if (ARGV[3]=='cancelled' and v.from~=ARGV[2]) or (ARGV[3]~='cancelled' and v.to~=ARGV[2]) then return 0 end; v.status=ARGV[3]; redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(v)); return 1`;
+export default async function handler(req,res){
+ res.setHeader('Cache-Control','private, no-store, max-age=0');res.setHeader('Vary','Cookie');
+ try{
+  if(!['GET','POST'].includes(req.method))throw fail(405,'Método não permitido.');
+  if(req.method==='POST'&&(req.headers['x-imperio-request']!=='1'||!String(req.headers['content-type']||'').startsWith('application/json')))throw fail(403,'Solicitação não autorizada.');
+  const cfg=settings();let body={};if(req.method==='POST'){try{body=typeof req.body==='string'?JSON.parse(req.body):req.body||{}}catch{throw fail(400,'Solicitação inválida.')}}
+  if(body.action==='login'){
+   const who=body.who;if(!Object.hasOwn(people,who))throw fail(400,'Selecione um perfil válido.');
+   const result=await state(cfg,who);setCookie(res,who,ttl);return res.status(200).json(result);
+  }
+  if(body.action==='logout'){setCookie(res,'',0);return res.status(200).json({ok:true})}
+  const who=session(req);if(!who)throw fail(401,'Entre no seu perfil.');
+  if(req.method==='POST'){
+   switch(body.action){
+    case 'moment': if(!validDay(body.day)||typeof body.present!=='boolean')throw fail(400,'Data inválida.');if(body.present)await redis(cfg,'HSET',key,'m:'+body.day,'1');else await redis(cfg,'HDEL',key,'m:'+body.day);break;
+    case 'desire': if(!Number.isInteger(body.level)||body.level<0||body.level>100)throw fail(400,'Nível inválido.');await redis(cfg,'HSET',key,'d:'+who,JSON.stringify({day:dayNow(),level:body.level}));break;
+    case 'remove-desire':await redis(cfg,'HDEL',key,'d:'+who);break;
+    case 'invite':{if(!phrases.includes(body.text))throw fail(400,'Convite inválido.');const id=randomUUID(),v={id,from:who,to:other(who),text:body.text,status:'pending',createdAt:Date.now()};if(!await redis(cfg,'EVAL',inviteScript,1,key,who,'i:'+id,JSON.stringify(v)))throw fail(409,'Você já tem um convite pendente.');break;}
+    case 'reply': if(typeof body.id!=='string'||! /^[a-f0-9-]{36}$/.test(body.id)||!['accepted','declined','cancelled'].includes(body.response))throw fail(400,'Resposta inválida.');if(!await redis(cfg,'EVAL',replyScript,1,key,'i:'+body.id,who,body.response))throw fail(409,'Convite indisponível ou já respondido.');break;
+    case 'reminders':if(typeof body.enabled!=='boolean')throw fail(400,'Preferência inválida.');await redis(cfg,'HSET',key,'r:'+who,body.enabled?'1':'0');break;
+    default:throw fail(400,'Ação inválida.');
+   }
+  }
+  return res.status(200).json(await state(cfg,who));
+ }catch(e){if(!e.status)console.error('Falha interna no app:',e.name);return res.status(e.status||503).json({error:e.status?e.message:'Serviço indisponível. Tente novamente.'});}
+}

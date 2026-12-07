@@ -1,0 +1,19 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+process.env.STORAGE_REST_API_URL='https://mock.invalid';process.env.STORAGE_REST_API_TOKEN='test-only';
+const {default:handler}=await import('../api/casal.js');
+const hashes=new Map(),rates=new Map();
+const H=k=>{if(!hashes.has(k))hashes.set(k,new Map());return hashes.get(k)};
+globalThis.fetch=async(_url,opts)=>{const [cmd,k,...a]=JSON.parse(opts.body);let result;switch(cmd){case 'HGETALL':result=[...H(k)].flat();break;case 'HSET':H(k).set(a[0],a[1]);result=1;break;case 'HDEL':result=+H(k).delete(a[0]);break;case 'DEL':result=+rates.delete(k);break;case 'EVAL':{const [_,key,...args]=a;if(k.includes('INCR')){result=(rates.get(key)||0)+1;rates.set(key,result)}else if(k.includes('HGETALL')){const [who,field,value]=args;result=0;if(![...H(key)].some(([f,v])=>f.startsWith('i:')&&JSON.parse(v).from===who&&JSON.parse(v).status==='pending')){H(key).set(field,value);result=1}}else{const [field,who,status]=args;const v=JSON.parse(H(key).get(field)||'null');result=0;if(v?.status==='pending'&&(status==='cancelled'?v.from===who:v.to===who)){v.status=status;H(key).set(field,JSON.stringify(v));result=1}}break}default:throw Error(cmd)}return {ok:true,json:async()=>({result})}};
+async function call(body,session='',method=body?'POST':'GET',csrf=true){let status,output;const headers={};const req={method,body,headers:{cookie:session,'content-type':'application/json','x-imperio-request':csrf?'1':''}};const res={setHeader:(k,v)=>headers[k]=v,status(n){status=n;return this},json(v){output=v;return this}};await handler(req,res);return {status,body:output,cookie:headers['Set-Cookie']?.split(';')[0],headers};}
+test('seleção sem senha, sincronização e regras de interface',async()=>{
+ assert.equal((await call()).status,401);
+ assert.equal((await call({action:'login',who:'outro'})).status,400);
+ const r=await call({action:'login',who:'rhuan'}),a=await call({action:'login',who:'anne'});assert.equal(r.status,200);assert.equal(a.status,200);assert.match(r.headers['Set-Cookie'],/HttpOnly; Secure; SameSite=Strict/);assert.equal((await call(null,r.cookie+'tamper')).status,401);
+ assert.equal((await call({action:'moment',day:r.body.day,present:true},r.cookie)).status,200);assert.deepEqual((await call(null,a.cookie)).body.moments,[r.body.day]);assert.equal((await call({action:'moment',day:'2099-01-01',present:true},a.cookie)).status,400);assert.equal((await call({action:'moment',day:r.body.day,present:false},a.cookie)).body.moments.length,0);
+ assert.equal((await call({action:'desire',level:80},r.cookie)).body.mine,80);assert.equal((await call(null,a.cookie)).body.theirs,null);assert.equal((await call({action:'desire',level:90},a.cookie)).body.theirs,80);assert.equal((await call(null,r.cookie)).body.theirs,90);assert.equal((await call({action:'remove-desire'},a.cookie)).body.theirs,null);assert.equal((await call(null,r.cookie)).body.theirs,null);
+ const invite=await call({action:'invite',text:'Estou com saudade de você!'},r.cookie);const id=invite.body.invites[0].id;assert.equal((await call({action:'invite',text:'Estou com saudade de você!'},r.cookie)).status,409);assert.equal((await call({action:'reply',id,response:'accepted'},r.cookie)).status,409);assert.equal((await call({action:'reply',id,response:'accepted'},a.cookie)).body.invites[0].status,'accepted');assert.equal((await call({action:'reminders',enabled:true},r.cookie)).body.reminders,true);assert.equal((await call(null,a.cookie)).body.reminders,false);
+ assert.equal((await call({action:'reminders',enabled:false},r.cookie,'POST',false)).status,403);assert.match((await call({action:'logout'},r.cookie)).headers['Set-Cookie'],/Max-Age=0/);
+ // Selecionar qualquer perfil é deliberadamente permitido, sem autenticação.
+ assert.equal((await call({action:'login',who:'rhuan'})).status,200);
+});
