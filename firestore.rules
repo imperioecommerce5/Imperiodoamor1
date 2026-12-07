@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function member() { return request.auth != null && request.auth.uid in ['UID_RHUAN','UID_ANNE']; }
+  function dateKey(day) { return day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+  function own(uid) { return member() && request.auth.uid == uid; }
+  match /moments/{day} {
+   allow read: if member();
+   allow create, update: if member() && dateKey(day) && request.resource.data.keys().hasOnly(['day','by','updatedAt']) && request.resource.data.day == day && request.resource.data.by == request.auth.uid && request.resource.data.updatedAt == request.time;
+   allow delete: if member();
+  }
+  match /desires/{day}/people/{uid} {
+   allow get: if member() && (own(uid) || (uid in ['UID_RHUAN','UID_ANNE'] && exists(/databases/$(database)/documents/desires/$(day)/people/$(request.auth.uid))));
+   allow list: if false;
+   allow create, update: if own(uid) && dateKey(day) && request.resource.data.keys().hasOnly(['level','updatedAt']) && request.resource.data.level is int && request.resource.data.level >= 0 && request.resource.data.level <= 100 && request.resource.data.updatedAt == request.time;
+   allow delete: if own(uid);
+  }
+  match /invites/{id} {
+   allow read: if member();
+   allow create: if member() && request.resource.data.keys().hasOnly(['from','to','text','status','createdAt']) && request.resource.data.from == request.auth.uid && request.resource.data.to in ['UID_RHUAN','UID_ANNE'] && request.resource.data.to != request.auth.uid && request.resource.data.text in ['Que tal um tempo a dois?','Estou com saudade de você!','Bora marcar um encontro?'] && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time;
+   allow update: if member() && resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) && ((resource.data.to == request.auth.uid && request.resource.data.status in ['accepted','declined']) || (resource.data.from == request.auth.uid && request.resource.data.status == 'cancelled'));
+   allow delete: if member();
+  }
+ }
+}
