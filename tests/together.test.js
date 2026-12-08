@@ -1,3 +1,6 @@
+import {existsSync} from 'node:fs';
+import {moods} from '../public/checkin.js';
+import {duoMotion} from '../public/duo-motion.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {questions,questionOf,togetherScene} from '../public/together.js';
@@ -6,10 +9,28 @@ test('48 perguntas únicas, ordem diária estável',()=>{
  assert.equal(questions.length,48);
  assert.equal(new Set(dates.map(questionOf)).size,48);
 });
-test('cena respeita os dois humores e dá prioridade ao pedido de espaço',()=>{
+test('cuidado tem direção e não depende de quem abriu o app',()=>{
  assert.equal(togetherScene(['feliz'],[]),null);
- assert.equal(togetherScene(['cansado'],['feliz']).key,'mixed');
- assert.equal(togetherScene(['feliz'],['espaco']).key,'space');
- assert.equal(togetherScene(['triste'],['tranquilo']).key,'listen');
- assert.equal(togetherScene(['animado'],['feliz']).key,'rejoice');
+ assert.equal(togetherScene(['feliz'],['triste']).key,'care-anne');
+ assert.equal(togetherScene(['cansado'],['feliz']).key,'care-rhuan');
+ assert.equal(togetherScene(['triste'],['tranquilo']).key,'care-rhuan');
+ assert.equal(togetherScene(['cansado'],['ansioso']).key,'rest');
+ assert.equal(togetherScene(['animado'],['feliz']).key,'celebrate');
+ assert.equal(togetherScene(['feliz'],['tranquilo']).key,'coffee');
+ assert.equal(togetherScene(['saudade'],['tranquilo']).key,'embrace');
+});
+test('espaço vem antes de qualquer gesto de contato',()=>{
+ assert.equal(togetherScene(['feliz'],['espaco','carente']).key,'space-anne');
+ assert.equal(togetherScene(['espaco','triste'],['carente']).key,'space-rhuan');
+ assert.match(togetherScene(['espaco'],['espaco']).text,/os dois pediram espaço/);
+});
+test('cada combinação escolhe uma cena integrada animada',()=>{
+ const ids=Object.keys(moods),used=new Set();
+ for(const a of ids)for(const b of ids){
+  const {key,alt}=togetherScene([a],[b]);
+  assert.ok(alt); assert.ok(duoMotion[key]);
+  assert.ok(existsSync(new URL('../public/assets/duo-v11/'+key+'.webp',import.meta.url)));
+  used.add(key);
+ }
+ assert.equal(used.size,8);
 });

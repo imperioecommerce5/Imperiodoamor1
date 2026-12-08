@@ -56,26 +56,27 @@ export function questionOf(day){
  const index=((elapsed%questions.length)+questions.length)%questions.length;
  return questions[index]??questions[0];
 }
-const moods={
- rejoice:new Set(['feliz','animado','empolgado','orgulhoso','grato']),
- rest:new Set(['cansado','exausto','sobrecarregado']),
- listen:new Set(['estressado','irritado','triste','ansioso','preocupado']),
- close:new Set(['carente','saudade']),
-};
-const includes=(ids,group)=>ids.some(id=>moods[group].has(id));
+// Determine the gesture in a fixed character order, not from the viewer's perspective.
+const bright=new Set(['feliz','animado','empolgado','orgulhoso','grato']);
+const care=new Set(['cansado','exausto','sobrecarregado','estressado','irritado','triste','ansioso','preocupado']);
+const near=new Set(['carente','saudade']);
+const has=(ids,group)=>ids.some(id=>group.has(id));
 const tales={
- space:{title:'Cada um no seu tempo',text:'Hoje, dar espaço também é um jeito de cuidar.',icon:'🌿'},
- mixed:{title:'Um chega perto, o outro respira',text:'Dá pra dividir a alegria e o descanso, sem achar que os dois precisam sentir a mesma coisa.',icon:'🌙'},
- rest:{title:'Pausa juntos',text:'O dia já pediu bastante. Aqui vocês podem só ficar perto.',icon:'☕'},
- listen:{title:'Um espaço pra conversar',text:'Se der vontade de conversar, o outro pode só escutar.',icon:'💬'},
- rejoice:{title:'Um brinde ao dia',text:'Uma boa notícia fica ainda mais gostosa quando dá pra dividir.',icon:'✨'},
- close:{title:'Mais pertinho',text:'Um reencontro de fim de dia, no ritmo de vocês.',icon:'💕'},
- calm:{title:'Uma pausa a dois',text:'Tem dia que estar ali, lado a lado, já basta.',icon:'🫶'},
+ 'care-anne':{title:'Rhuan acolhe Anne',text:'Rhuan se aproxima e passa o braço pelos ombros da Anne. Hoje, o carinho é por conta dele.',alt:'Rhuan envolve os ombros da Anne e ela se aconchega nele no sofá.'},
+ 'care-rhuan':{title:'Anne acolhe Rhuan',text:'Anne chega perto e oferece o ombro. Rhuan se apoia nela e tira um peso do dia.',alt:'Anne acolhe Rhuan, que descansa a cabeça no ombro dela.'},
+ 'rest':{title:'Uma pausa debaixo da manta',text:'O dia pesou pros dois. Eles dividem a manta e ficam pertinho, sem pressa de conversar.',alt:'No sofá, Rhuan e Anne encostam as cabeças e compartilham uma manta.'},
+ 'celebrate':{title:'Toca aqui!',text:'Os dois estão pra cima. Eles juntam as mãos num toque de vitória.',alt:'Rhuan e Anne sorriem e batem as palmas um na mão do outro.'},
+ 'coffee':{title:'Café e conversa',text:'Um conta do dia, o outro presta atenção. Até as canecas se encontram.',alt:'Rhuan e Anne conversam no sofá e encostam suas canecas.'},
+ 'embrace':{title:'Um abraço apertado',text:'Bateu saudade ou vontade de um carinho. Os dois se encontram num abraço.',alt:'Anne e Rhuan se abraçam juntinhos, rosto com rosto.'},
+ 'space-anne':{title:'Carinho sem invadir',text:'Rhuan deixa uma caneca por perto e dá espaço pra Anne ficar no canto dela.',alt:'Rhuan deixa uma caneca na mesa perto de Anne e não interrompe a leitura dela.'},
+ 'space-rhuan':{title:'Carinho sem invadir',text:'Anne deixa uma caneca por perto e dá espaço pro Rhuan ficar no canto dele.',alt:'Anne deixa uma caneca na mesa perto de Rhuan e não interrompe a leitura dele.'}
 };
-export function togetherScene(mine=[],theirs=[]){
- if(!mine.length||!theirs.length)return null;
- const ids=[...mine,...theirs];
- const key=ids.includes('espaco')?'space':includes(ids,'rejoice')&&(includes(ids,'rest')||includes(ids,'listen'))?'mixed':
-  includes(ids,'listen')?'listen':includes(ids,'rest')?'rest':includes(ids,'rejoice')?'rejoice':includes(ids,'close')?'close':'calm';
- return {key,...tales[key]};
+export function togetherScene(rhuan=[],anne=[]){
+ if(!rhuan.length||!anne.length)return null;
+ const rSpace=rhuan.includes('espaco'), aSpace=anne.includes('espaco'), rCare=has(rhuan,care), aCare=has(anne,care);
+ const key=rSpace?'space-rhuan':aSpace?'space-anne':rCare&&aCare?'rest':rCare?'care-rhuan':aCare?'care-anne':
+  has(rhuan,near)||has(anne,near)?'embrace':has(rhuan,bright)&&has(anne,bright)?'celebrate':'coffee';
+ const scene={key,...tales[key]};
+ if(rSpace&&aSpace)scene.text='Hoje os dois pediram espaço. Dá pra fazer um carinho e depois deixar cada um no seu canto.';
+ return scene;
 }
