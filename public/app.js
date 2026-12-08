@@ -1,3 +1,4 @@
+import { weeklyBreakdown } from './weekly-breakdown.js';
 import { faceMarkup, playFace } from './face-motion.js';
 import { reactions as faceReactions, validReaction, unreadFlags } from './reactions.js';
 import { renderDaily, mountDaily, upcomingDates } from './daily.js';
@@ -6,7 +7,7 @@ import { questionOf, togetherScene, sceneCaption } from './together.js';
 import { warmth } from './warmth.js';
 import { momentForDate } from './calendar-moment.js';
 import { avatarReaction } from './avatar.js';
-import { moodGroups, moods, careGroups, weeklySummary, invitations, inviteGroups } from './checkin.js';
+import { moodGroups, moods, careGroups, invitations, inviteGroups } from './checkin.js';
 const couple=[{uid:'rhuan',name:'Rhuan'},{uid:'anne',name:'Anne'}];
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -84,9 +85,9 @@ function showInbox(kind,button){
  if(!isNote)playFace(d?.querySelector('[data-face-atlas]'));
  d?.querySelector('[data-reply-note]')?.addEventListener('click',()=>{d.close();reactionPicker(isNote?id:'',app.querySelector('[data-act="face-picker"]'))});
 }
-function reactionPicker(toNote='',from){
- const visual=Object.entries(faceReactions).map(([k,r])=>`<button type="button" class="secondary face-choice" aria-pressed="false" data-face="${k}">${faceMarkup(user.uid,'reaction:'+k,tab==='desire'?'sintonia':'home')}<span>${esc(r.label)}</span></button>`).join('');
- const d=createDialog('Como você quer reagir?',`<p>${toNote?'Vai aparecer como reação ao recado.':'O outro vai ver seu rosto reagindo quando abrir o app.'}</p><div class="face-picker" role="group" aria-label="Expressões do meu personagem">${visual}</div><button type="button" data-face-send disabled>Enviar reação</button><p class="face-feedback" role="status"></p>`,from);
+function reactionPicker(toNote='',from,existing=null){
+ const visual=Object.entries(faceReactions).map(([k,r])=>`<button type="button" class="secondary face-choice" aria-pressed="${existing?.code===k}" data-face="${k}">${faceMarkup(user.uid,'reaction:'+k,tab==='desire'?'sintonia':'home')}<span>${esc(r.label)}</span></button>`).join('');
+ const d=createDialog(existing?'Editar minha reação':'Como você quer reagir?',`<p>${existing?'Escolha uma expressão diferente pra substituir a que você enviou.':toNote?'Vai aparecer como reação ao recado.':'O outro vai ver seu rosto reagindo quando abrir o app.'}</p><div class="face-picker" role="group" aria-label="Expressões do meu personagem">${visual}</div><button type="button" data-face-send disabled>${existing?'Salvar edição':'Enviar reação'}</button><p class="face-feedback" role="status"></p>`,from);
  if(!d)return;
  let choice='',sending=false;
  d.addEventListener('click',async e=>{
@@ -94,11 +95,11 @@ function reactionPicker(toNote='',from){
   if(validReaction(b.dataset.face)){
    choice=b.dataset.face;for(const option of d.querySelectorAll('[data-face]'))option.setAttribute('aria-pressed',String(option.dataset.face===choice));
    playFace(b.querySelector('[data-face-atlas]'),{manual:true});
-   d.querySelector('[data-face-send]').disabled=false;return;
+   d.querySelector('[data-face-send]').disabled=existing?.code===choice;return;
   }
-  if(!b.hasAttribute('data-face-send')||!choice||busy)return;
+  if(!b.hasAttribute('data-face-send')||!choice||existing?.code===choice||busy)return;
   sending=true;busy=true;epoch++;b.disabled=true;
-  try{await mutate({action:'reaction',code:choice,toNote,day:currentDaily.day});d.close();render();toast('Reação enviada ♥')}
+  try{await mutate(existing?{action:'reaction-manage',op:'edit',id:existing.id,day:currentDaily.day,code:choice}:{action:'reaction',code:choice,toNote,day:currentDaily.day});d.close();render();toast(existing?'Reação editada':'Reação enviada ♥')}
   catch(e){d.querySelector('.face-feedback').textContent=e.message;sending=false;b.disabled=false}
   finally{busy=false}
  });
@@ -178,9 +179,9 @@ function mountQuestion(){
  form.addEventListener('submit',e=>{e.preventDefault();const text=new FormData(form).get('text').trim();if(text)save(text);else toast('Escreva uma resposta ou deixe pra depois.')});
  form.querySelector('[data-remove-answer]')?.addEventListener('click',()=>save(''));
 }
-function weeklyDial(w,count){
+function weeklyDial(w){
  const heat=warmth(w.count);
- return `<div class="weekly-dial" data-heat="${heat.key}" role="img" aria-label="${esc(heat.name+': '+count)}" style="--heat:${heat.color}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="dial-track" cx="60" cy="60" r="51"/><circle class="dial-arc" cx="60" cy="60" r="51" pathLength="100" stroke-dasharray="${heat.arc} 100" transform="rotate(-90 60 60)"/></svg><div class="dial-center"><span>${heat.icon}</span><strong>${w.count}</strong></div></div>`
+ return `<div class="weekly-dial large-dial" data-heat="${heat.key}" role="img" aria-label="${esc(heat.name+', '+w.count+' dias registrados')}" style="--heat:${heat.color}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="dial-track" cx="60" cy="60" r="52"/><circle class="dial-arc" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${heat.arc} 100" transform="rotate(-90 60 60)"/></svg><div class="dial-center"><span>${heat.icon} ${esc(heat.name)}</span><strong>${w.count}</strong><small>${w.count===1?'dia registrado':'dias registrados'}</small></div></div>`;
 }
 function showCalendarMoment(day,{saved=false,from='day'}={}){
  if(!momentSet.has(day)||document.querySelector('dialog[open]'))return;
@@ -188,19 +189,24 @@ function showCalendarMoment(day,{saved=false,from='day'}={}){
  const d=document.createElement('dialog');
  d.className='mood-dialog moment-dialog calendar-moment-dialog';
  d.setAttribute('aria-labelledby','moment-title');
- d.innerHTML=`<div class="moment-result calendar-moment" data-calendar-date="${day}"><img src="${scene.src}" width="600" height="400" alt="${esc(scene.alt)}"><div class="moment-copy"><div class="eyebrow">${saved?'Momento registrado':'Um dia de vocês'}</div><h2 id="moment-title">${nice(day)}</h2><form method="dialog"><button autofocus>Voltar ao calendário</button></form></div></div>`;
+ d.innerHTML=`<div class="moment-result calendar-moment" data-calendar-date="${day}"><img src="${scene.src}" width="600" height="400" alt="${esc(scene.alt)}"><div class="moment-copy"><div class="eyebrow">${saved?'Momento registrado':'Um dia de vocês'}</div><h2 id="moment-title">${nice(day)}</h2><form method="dialog"><button autofocus>${from==='week'?'Voltar ao termômetro':'Voltar ao calendário'}</button></form></div></div>`;
  document.body.append(d);
  d.addEventListener('close',()=>{
   d.remove();
-  const target=from==='day'?`[data-day="${day}"]`:'[data-act="view-moment"]';
+  const target=from==='week'?`[data-week-day="${day}"]`:from==='day'?`[data-day="${day}"]`:'[data-act="view-moment"]';
   app.querySelector(target)?.focus({preventScroll:true});
  },{once:true});
  d.showModal();
 }
 function weekSummaryCard(){
- const s=stats(),w=weeklySummary(momentSet,today()),count=w.count+' '+(w.count===1?'dia registrado':'dias registrados');
- const range=[w.start,w.end].map(d=>dateObj(d).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})).join(' a ');
- return `<section class="card hero week compact-week" aria-labelledby="week-title"><div class="eyebrow">Domingo a sábado · ${range}</div><div class="week-content">${weeklyDial(w,count)}<div class="week-copy"><h2 id="week-title">Termômetro do casal</h2><p>${warmth(w.count).name} · ${count}</p><small>Conta os dias registrados, não mede o amor.</small></div></div>${reminders&&s.ago!==null&&s.ago>=5?'<p class="notice">Que tal um tempo a dois? Só se os dois estiverem a fim.</p>':''}</section>`;
+ const now=today(),s=stats(),w=weeklyBreakdown(momentSet,now);
+ const short=d=>dateObj(d).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+ const days=w.days.map(({date,label,logged,future})=>{
+  const caption=`${label}, ${short(date)}${logged?', ver cena do momento':future?', dia futuro':', sem registro'}`;
+  const inner=`<span>${label}</span><b aria-hidden="true">${logged?'♥':'·'}</b><small>${short(date)}</small>`;
+  return logged?`<button class="week-day is-logged" aria-label="${caption}" aria-haspopup="dialog" data-week-day="${date}">${inner}</button>`:`<span class="week-day${future?' is-future':''}" aria-label="${caption}">${inner}</span>`;
+ }).join('');
+ return `<section class="card hero week expanded-week" aria-labelledby="week-title"><div class="eyebrow">${short(w.start)} a ${short(w.end)} · domingo a sábado</div><h2 id="week-title">Termômetro do casal</h2>${weeklyDial(w)}<div class="week-days" aria-label="Dias desta semana">${days}</div><div class="week-context"><p>Semana passada: <strong>${w.previous} ${w.previous===1?'dia':'dias'}</strong></p><small>Conta dias registrados, não mede o amor.</small></div>${reminders&&s.ago!==null&&s.ago>=5?'<p class="notice">Que tal um tempo a dois? Só se os dois estiverem a fim.</p>':''}</section>`;
 }
 function calendar(){
  const y=month.getFullYear(),m=month.getMonth(),first=new Date(y,m,1).getDay(),n=new Date(y,m+1,0).getDate();
@@ -218,12 +224,38 @@ function renderCheckin(placement='couple'){
  const both=mine!==null&&theirs!==null,match=both&&mine>=60&&theirs>=60,done=mine!==null&&myMood.length>0;
  return `<details class="card action-sheet ${placement==='home'?'home-checkin':''}" id="checkin-sheet"><summary><strong>Meu check-in</strong><small>${done?esc(moodsLabel(myMood)):'Escolher meu humor e minha vontade'}</small></summary><div class="stack sheet-body">${moodPicker()}<div class="row"><h3>Minha vontade</h3><b id="draft-label">${draft}% ${mood(draft)}</b></div><input id="desire-range" aria-label="Nível de vontade" type="range" min="0" max="100" step="10" value="${draft}"><div class="row"><small>Hoje não</small><small>Muita vontade</small></div><button data-act="save-desire" ${draftMoods.length?'':'disabled'}>${done?'Atualizar check-in':'Salvar check-in'}</button>${mine!==null||myMood.length?'<button class="link remove-checkin" data-act="delete-desire">Retirar meu check-in</button>':''}</div><div class="stack mutual-checkin sheet-body"><div class="row"><h2>${match?'Deu match! ❤️‍🔥':both?'Cada um no seu ritmo':'O clima de vocês'}</h2><span class="pill">${both?esc(other.name)+' · '+theirs+'% '+mood(theirs):'🔒 Reservado'}</span></div><p>${match?'Vocês dois estão a fim. O convite continua opcional.':both?'A sintonia também é respeitar o momento de cada um.':'A vontade do outro aparece quando os dois responderem.'}</p></div></details>`;
 }
+function inviteOptions(){
+ return inviteGroups.map(([theme,choices])=>`<optgroup label="${theme}">${choices.map(i=>`<option value="${i}">${esc(invitations[user.uid][i])}</option>`).join('')}</optgroup>`).join('');
+}
+function inviteCard(i){
+ const sent=i.from===user.uid,id=esc(i.id),pending=i.status==='pending',accepted=i.status==='accepted';
+ const statuses={pending:'Pendente',accepted:'Aceito',declined:'Recusado',cancelled:'Cancelado'};
+ return `<div class="invite" data-invite="${id}"><div class="row"><b>${sent?'Você':esc(other.name)}</b><span class="pill">${statuses[i.status]||'—'}</span></div><p>${esc(i.text)}</p>${pending?(sent?`<div class="care-actions"><button class="secondary" data-act="invite-edit" data-id="${id}">Editar</button><button class="secondary" data-act="invite-remove" data-id="${id}">Remover</button></div>`:`<div class="buttons"><button data-response="accepted" data-id="${id}">Aceitar</button><button class="secondary" data-response="declined" data-id="${id}">Hoje não</button></div>`):accepted&&!sent?`<button class="secondary" data-act="invite-reopen" data-id="${id}">Desfazer aceite</button>`:' '}</div>`;
+}
+function openInviteEditor(button){
+ const found=invites.find(i=>i.id===button.dataset.id&&i.from===user.uid&&i.status==='pending');if(!found)return;
+ const current=invitations[user.uid].indexOf(found.text);
+ const d=createDialog('Editar convite',`<form data-invite-editor class="stack"><label for="invite-edit-option">Nova frase</label><select id="invite-edit-option" required>${current<0?'<option value="" selected disabled>Escolha uma frase</option>':''}${inviteOptions()}</select><button type="submit">Salvar edição</button><p class="face-feedback" role="status"></p></form>`,button);
+ if(!d)return;
+ const pick=d.querySelector('select'),form=d.querySelector('[data-invite-editor]');
+ if(current>=0)pick.value=String(current);
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(busy||!pick.value)return;
+  busy=true;epoch++;const submit=form.querySelector('button');submit.disabled=true;
+  try{await mutate({action:'invite-manage',op:'edit',id:found.id,text:invitations[user.uid][Number(pick.value)]});d.close();render();app.querySelector('[data-act="invite-edit"][data-id="'+found.id+'"]')?.focus();toast('Convite editado')}
+  catch(err){form.querySelector('[role="status"]').textContent=err.message}
+  finally{busy=false;submit.disabled=false}
+ });
+}
 function desire(){
  const sent=currentDaily.myReaction,got=currentDaily.theirReaction;
  const pending=invites.filter(i=>i.to===user.uid&&i.status==='pending').length;
+ const active=invites.filter(i=>i.status==='pending'||i.status==='accepted');
+ const closed=invites.filter(i=>!active.includes(i)).slice(0,12);
  return `<div class="page-intro"><div class="eyebrow">Só vocês dois</div><h2>Nós</h2></div><div class="together-layout"><div>${sceneOfUs()}${weekSummaryCard()}</div><div class="together-actions">
  ${renderCheckin()}
- <details class="card action-sheet" id="invite-sheet"><summary><strong>Convite carinhoso</strong><small>${pending?pending+' pra responder':'Escolher uma frase ou reagir'}</small></summary><div class="stack sheet-body"><div class="quiet-actions invite-reactions"><button class="link" data-act="face-picker">Mandar reação</button>${validReaction(got?.code)?'<button class="link" data-act="inbox-reaction">Ver reação recebida</button>':''}</div>${validReaction(sent?.code)?`<small>Você mandou: ${esc(faceReactions[sent.code].label)}</small>`:''}<label for="phrase">Escolher convite</label><select id="phrase">${inviteGroups.map(([theme,choices])=>`<optgroup label="${theme}">${choices.map(i=>`<option value="${i}">${esc(invitations[user.uid][i])}</option>`).join('')}</optgroup>`).join('')}</select><button data-act="invite">Enviar convite</button>${invites.slice(0,12).map(i=>`<div class="invite"><div class="row"><b>${i.from===user.uid?'Você':esc(other.name)}</b><span class="pill">${({pending:'Pendente',accepted:'Aceito',declined:'Recusado',cancelled:'Cancelado'})[i.status]}</span></div><p>${esc(i.text)}</p>${i.status==='pending'?i.to===user.uid?`<div class="buttons"><button data-response="accepted" data-id="${esc(i.id)}">Aceitar</button><button class="secondary" data-response="declined" data-id="${esc(i.id)}">Hoje não</button></div>`:`<button class="secondary" data-response="cancelled" data-id="${esc(i.id)}">Cancelar convite</button>`:''}</div>`).join('')}</div></details>
+ <details class="card action-sheet" id="invite-sheet"><summary><strong>Convite carinhoso</strong><small>${pending?pending+' pra responder':'Escolher uma frase ou reagir'}</small></summary><div class="stack sheet-body"><div class="quiet-actions invite-reactions"><button class="link" data-act="face-picker">Mandar reação</button>${validReaction(got?.code)?'<button class="link" data-act="inbox-reaction">Ver reação recebida</button>':''}</div>${validReaction(sent?.code)?`<div class="own-reaction"><small>Você mandou: ${esc(faceReactions[sent.code].label)}</small><div class="care-actions"><button class="secondary" data-act="reaction-edit">Editar</button><button class="secondary" data-act="reaction-remove">Remover</button></div></div>`:''}<label for="phrase">Escolher convite</label><select id="phrase">${inviteOptions()}</select><button data-act="invite">Enviar convite</button>${active.map(inviteCard).join('')}${closed.length?`<details class="invite-history"><summary>Convites anteriores</summary>${closed.map(inviteCard).join('')}</details>`:''}</div></details>
  ${dailyQuestion()}</div></div>`;
 }
 function report(){const s=stats(),months=Array.from({length:6},(_,i)=>{let d=new Date(new Date().getFullYear(),new Date().getMonth()-5+i,1);return [d.toLocaleDateString('pt-BR',{month:'short'}),s.counts[dateKey(d).slice(0,7)]||0]});return `<section class="card"><h2>Histórico de momentos</h2><p>Últimos seis meses · dias registrados</p><small>Neste mês: ${s.current} · Desde o último: ${s.ago===null?'sem registro':s.ago===0?'hoje':s.ago===1?'1 dia':s.ago+' dias'}</small>${months.map(([m,n])=>`<div class="barrow"><span>${m}</span><div class="bar"><i style="width:${100*n/Math.max(1,...months.map(x=>x[1]))}%"></i></div><b>${n}</b></div>`).join('')}<div class="stats"><div class="stat"><b>${s.total}</b><small>Total de dias</small></div><div class="stat"><b>${s.recent}</b><small>Últimos 30 dias</small></div><div class="stat"><b>${s.record}</b><small>Recorde mensal</small></div></div></section><section class="card stack"><h2>Conquistas</h2>${[[1,'💗 Primeiro capítulo'],[5,'✨ Cinco memórias'],[30,'🏆 Trinta dias registrados']].map(([n,t])=>`<div class="row"><span>${t}</span><span class="pill">${s.total>=n?'Conquistada':'Ainda não'}</span></div>`).join('')}</section><section class="card stack"><h2>Preferências</h2><p>Lembretes de humor dentro do aplicativo. Ative apenas se gostar da brincadeira.</p><button class="secondary" data-act="reminders">${reminders?'Desativar':'Ativar'} lembretes divertidos</button><small>O termômetro mostra os dias registrados de domingo a sábado. Ele reinicia a cada domingo sem apagar o histórico.</small><button class="secondary" data-act="logout">Trocar perfil</button></section>`}
@@ -250,6 +282,9 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b|
  if(ia==='our-space'){navigate('desire');return}
  if(ia==='today'){selected=today();month=dateObj(today().slice(0,7)+'-01');navigate('calendar','#moment-entry h2');return}
  if(ia==='partner-glance'){previewPartner(b);return}
+ if(b.dataset.weekDay){showCalendarMoment(b.dataset.weekDay,{from:'week'});return}
+ if(ia==='invite-edit'){openInviteEditor(b);return}
+ if(ia==='reaction-edit'){const mine=currentDaily.myReaction;if(mine)reactionPicker(mine.toNote,b,mine);return}
  if(ia==='face-picker'){reactionPicker('',b);return}
  if(ia==='replay-scene'){const layer=b.closest('.shared-story')?.querySelector('[data-spark-scene]');if(layer)layer.replaceWith(layer.cloneNode(true));return}
  if(b.closest('[data-cycle],.daily-grid,.daily-question'))return;
@@ -262,6 +297,13 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b|
  edited=true;
  b.setAttribute('aria-pressed',String(draftMoods.includes(id)));picker.querySelector('.picked').textContent=draftMoods.length?moodsLabel(draftMoods):'Nenhum humor escolhido';
  app.querySelector('[data-act="save-desire"]').disabled=!draftMoods.length;return;
- }if(b.dataset.act==='avatar-detail'){openAvatar(b);return}if(b.dataset.tab){navigate(b.dataset.tab);return}if(b.dataset.day){selected=b.dataset.day;render();if(momentSet.has(selected))showCalendarMoment(selected);else app.querySelector(`[data-day="${selected}"]`)?.focus({preventScroll:true});return}const a=b.dataset.act;busy=true;epoch++;b.disabled=true;try{if(a==='prev'||a==='next'){month=new Date(month.getFullYear(),month.getMonth()+(a==='prev'?-1:1),1);selected=dateKey(month);if(selected>today())selected=today()}else if(a==='toggle'){if(selected>today()||!ready)return;const exists=momentSet.has(selected);if(exists&&!confirm('Remover este registro para os dois?'))return;const day=selected;await mutate({action:'moment',day,present:!exists});if(exists)toast('Registro removido');else if(momentSet.has(day)){render();showCalendarMoment(day,{saved:true,from:'entry'});return}}else if(a==='save-desire'){await mutate({action:'checkin',level:draft,moods:draftMoods});edited=false;expanded.delete('checkin-sheet');if(app.querySelector('#checkin-sheet'))app.querySelector('#checkin-sheet').open=false;toast('Check-in salvo ♥')}else if(a==='delete-desire'){const data=await request({action:'remove-checkin'});edited=false;applyState(data,true);toast('Check-in retirado')}else if(a==='invite'){await mutate({action:'invite',text:invitations[user.uid][Number($('#phrase').value)]});toast('Convite enviado!')}else if(b.dataset.response){await mutate({action:'reply',id:b.dataset.id,response:b.dataset.response});toast('Resposta registrada')}else if(a==='reminders'){await mutate({action:'reminders',enabled:!reminders});toast(reminders?'Lembretes ativados':'Lembretes desativados')}else if(a==='logout'){await request({action:'logout'});momentSet.clear();mine=theirs=null;invites=[];lastState='';gate();return}else return;render()}catch(err){if(err.status===401){gate('Selecione seu perfil novamente.')}else fail(err)}finally{busy=false;b.disabled=false;}});
+ }if(b.dataset.act==='avatar-detail'){openAvatar(b);return}if(b.dataset.tab){navigate(b.dataset.tab);return}if(b.dataset.day){selected=b.dataset.day;render();if(momentSet.has(selected))showCalendarMoment(selected);else app.querySelector(`[data-day="${selected}"]`)?.focus({preventScroll:true});return}const a=b.dataset.act;busy=true;epoch++;b.disabled=true;try{if(a==='prev'||a==='next'){month=new Date(month.getFullYear(),month.getMonth()+(a==='prev'?-1:1),1);selected=dateKey(month);if(selected>today())selected=today()}else if(a==='toggle'){if(selected>today()||!ready)return;const exists=momentSet.has(selected);if(exists&&!confirm('Remover este registro para os dois?'))return;const day=selected;await mutate({action:'moment',day,present:!exists});if(exists)toast('Registro removido');else if(momentSet.has(day)){render();showCalendarMoment(day,{saved:true,from:'entry'});return}}else if(a==='save-desire'){await mutate({action:'checkin',level:draft,moods:draftMoods});edited=false;expanded.delete('checkin-sheet');if(app.querySelector('#checkin-sheet'))app.querySelector('#checkin-sheet').open=false;toast('Check-in salvo ♥')}else if(a==='delete-desire'){const data=await request({action:'remove-checkin'});edited=false;applyState(data,true);toast('Check-in retirado')}else if(a==='invite'){await mutate({action:'invite',text:invitations[user.uid][Number($('#phrase').value)]});toast('Convite enviado!')}else if(a==='invite-remove'||a==='invite-reopen'){
+ const reopen=a==='invite-reopen';
+ if(!confirm(reopen?'Desfazer o aceite? O convite volta a ficar pendente.':'Remover este convite pendente?'))return;
+ await mutate({action:'invite-manage',op:reopen?'reopen':'remove',id:b.dataset.id});toast(reopen?'Aceite desfeito':'Convite removido');
+ }else if(a==='reaction-remove'){
+ const sent=currentDaily.myReaction;if(!sent||!confirm('Remover a sua reação?'))return;
+ await mutate({action:'reaction-manage',op:'remove',id:sent.id,day:currentDaily.day});toast('Reação removida');
+ }else if(b.dataset.response){await mutate({action:'reply',id:b.dataset.id,response:b.dataset.response});toast('Resposta registrada')}else if(a==='reminders'){await mutate({action:'reminders',enabled:!reminders});toast(reminders?'Lembretes ativados':'Lembretes desativados')}else if(a==='logout'){await request({action:'logout'});momentSet.clear();mine=theirs=null;invites=[];lastState='';gate();return}else return;render()}catch(err){if(err.status===401){gate('Selecione seu perfil novamente.')}else fail(err)}finally{busy=false;b.disabled=false;}});
 async function init(){try{enter(await request())}catch(e){gate(e.status===401?'':e.message)}}
 setInterval(refresh,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});window.addEventListener('focus',refresh);init();

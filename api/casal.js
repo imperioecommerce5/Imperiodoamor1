@@ -41,6 +41,31 @@ async function state(cfg,who){
 }
 const inviteScript=`local values=redis.call('HGETALL',KEYS[1]); for i=1,#values,2 do if string.sub(values[i],1,2)=='i:' then local v=cjson.decode(values[i+1]); if v.from==ARGV[1] and v.status=='pending' then return 0 end end end; redis.call('HSET',KEYS[1],ARGV[2],ARGV[3]); return 1`;
 const replyScript=`local raw=redis.call('HGET',KEYS[1],ARGV[1]); if not raw then return 0 end; local v=cjson.decode(raw); if v.status~='pending' then return 0 end; if (ARGV[3]=='cancelled' and v.from~=ARGV[2]) or (ARGV[3]~='cancelled' and v.to~=ARGV[2]) then return 0 end; v.status=ARGV[3]; redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(v)); return 1`;
+const manageInviteScript=`-- manage-invite
+local raw=redis.call('HGET',KEYS[1],ARGV[1])
+if not raw then return 0 end
+local v=cjson.decode(raw)
+local actor,op=ARGV[2],ARGV[3]
+if op=='reopen' then
+ if v.to~=actor or v.status~='accepted' then return 0 end
+ v.status='pending'
+elseif v.from~=actor or v.status~='pending' then return 0
+elseif op=='remove' then return redis.call('HDEL',KEYS[1],ARGV[1])
+elseif op=='edit' then v.text=ARGV[4]
+else return 0 end
+redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(v))
+return 1`;
+const manageReactionScript=`-- manage-reaction
+local raw=redis.call('HGET',KEYS[1],ARGV[1])
+if not raw then return 0 end
+local v=cjson.decode(raw)
+if v.id~=ARGV[2] or v.day~=ARGV[3] then return 0 end
+if ARGV[4]=='remove' then return redis.call('HDEL',KEYS[1],ARGV[1]) end
+v.code=ARGV[5]
+v.id=ARGV[6]
+redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(v))
+return 1`;
+const validId=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id);
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store, max-age=0');res.setHeader('Vary','Cookie');
  try{
@@ -82,6 +107,13 @@ export default async function handler(req,res){
      await redis(cfg,'HSET',key,'rx:'+who,JSON.stringify({day,code:body.code,id:randomUUID(),toNote}));
      break;
     }
+    case 'reaction-manage':{
+     const day=dayNow(), {id,op,code}=body;
+     if(!validId(id)||!['edit','remove'].includes(op)||op==='edit'&&!validReaction(code))throw fail(400,'Reação inválida.');
+     if(body.day!==day)throw fail(409,'Virou o dia. Atualize a tela.');
+     if(!await redis(cfg,'EVAL',manageReactionScript,1,key,'rx:'+who,id,day,op,op==='edit'?code:'',randomUUID()))throw fail(409,'A reação mudou. Atualize a tela e tente de novo.');
+     break;
+    }
     case 'moment': if(!validDay(body.day)||typeof body.present!=='boolean')throw fail(400,'Data inválida.');if(body.present)await redis(cfg,'HSET',key,'m:'+body.day,'1');else await redis(cfg,'HDEL',key,'m:'+body.day);break;
     case 'checkin':{
      if(!Number.isInteger(body.level)||body.level<0||body.level>100||!validMoods(body.moods)||!body.moods.length)throw fail(400,'Escolha um ou dois humores e confira o nível de vontade.');
@@ -93,6 +125,12 @@ export default async function handler(req,res){
     case 'remove-desire':await redis(cfg,'HDEL',key,'d:'+who);break;
     case 'invite':{if(!validInvite(who,body.text))throw fail(400,'Convite inválido.');const id=randomUUID(),v={id,from:who,to:other(who),text:body.text,status:'pending',createdAt:Date.now()};if(!await redis(cfg,'EVAL',inviteScript,1,key,who,'i:'+id,JSON.stringify(v)))throw fail(409,'Você já tem um convite pendente.');break;}
     case 'reply': if(typeof body.id!=='string'||! /^[a-f0-9-]{36}$/.test(body.id)||!['accepted','declined','cancelled'].includes(body.response))throw fail(400,'Resposta inválida.');if(!await redis(cfg,'EVAL',replyScript,1,key,'i:'+body.id,who,body.response))throw fail(409,'Convite indisponível ou já respondido.');break;
+    case 'invite-manage':{
+     const {id,op,text}=body;
+     if(!validId(id)||!['reopen','edit','remove'].includes(op)||op==='edit'&&!validInvite(who,text))throw fail(400,'Convite inválido.');
+     if(!await redis(cfg,'EVAL',manageInviteScript,1,key,'i:'+id,who,op,op==='edit'?text:''))throw fail(409,'O convite mudou ou essa ação não está disponível.');
+     break;
+    }
     case 'reminders':if(typeof body.enabled!=='boolean')throw fail(400,'Preferência inválida.');await redis(cfg,'HSET',key,'r:'+who,body.enabled?'1':'0');break;
     default:throw fail(400,'Ação inválida.');
    }

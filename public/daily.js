@@ -78,11 +78,12 @@ export function renderDaily({user,day,dates={},myNote='',theirNote=''}={},view='
  ${view!=='dates'? `<section class="card stack daily-note" aria-labelledby="daily-note-title">
   <div><div class="eyebrow">Um detalhe do dia</div><h2 id="daily-note-title">Recado de hoje</h2></div>
   ${theirNote?`<div class="daily-incoming"><strong>${partner}</strong><p>${esc(theirNote)}</p><button type="button" class="link" data-act="inbox-note">Ler e reagir</button></div>`:`<p>${partner} ainda não deixou um recado hoje.</p>`}
-  <details class="daily-details" id="note-sheet"><summary>${myNote?'Editar meu recado':'Deixar um recado'}</summary>
+  ${myNote?`<div class="daily-incoming daily-own-note"><strong>Meu recado</strong><p>${esc(myNote)}</p><div class="quiet-actions"><button type="button" class="link" data-edit-note>Editar</button><button type="button" class="link" data-remove-note>Remover</button></div><p class="daily-status" data-note-action-status role="status"></p></div>`:''}
+  <details class="daily-details ${myNote?'own-note-form':''}" id="note-sheet"><summary>${myNote?'Editar meu recado':'Deixar um recado'}</summary>
    <form data-daily-form="note" data-day="${day}" class="daily-form" autocomplete="off">
     <label>Seu recado pra ${partner}<textarea name="text" maxlength="${NOTE_LIMIT}" rows="3" placeholder="Escreve um bom dia ou algo leve…">${esc(myNote)}</textarea></label>
     <small>É um recado por dia, sem aviso fora do app. A entrada é sem senha: não escreva mensagens íntimas.</small>
-    <div class="daily-buttons">${controls}${myNote?'<button type="button" data-remove-note>Apagar recado</button>':''}</div>
+    <div class="daily-buttons">${controls}</div>
     <p class="daily-status" role="status" aria-live="polite"></p>
    </form>
   </details>
@@ -94,11 +95,11 @@ export function mountDaily(root,{mutate,render,notify}={}){
  if(!panel||panel.dataset.mounted||typeof mutate!=='function')return;
  panel.dataset.mounted='1';
  let saving=false;
- async function save(form,payload,message){
+ async function save(form,payload,message,trigger){
   if(saving)return;
   saving=true;
-  const status=form.querySelector('.daily-status');
-  const buttons=[...form.querySelectorAll('button')];
+  const status=trigger?panel.querySelector('[data-note-action-status]'):form.querySelector('.daily-status');
+  const buttons=[...form.querySelectorAll('button'),...(trigger?[trigger]:[])];
   buttons.forEach(b=>b.disabled=true);
   status.textContent='Salvando…';
   try{
@@ -126,8 +127,13 @@ export function mountDaily(root,{mutate,render,notify}={}){
   }
  });
  panel.addEventListener('click',event=>{
+  const form=panel.querySelector('[data-daily-form=note]');
+  if(!form)return;
+  if(event.target.closest('[data-edit-note]')){
+   form.closest('details').open=true;form.querySelector('textarea')?.focus();return;
+  }
   const button=event.target.closest('[data-remove-note]');
-  if(!button)return;
-  void save(button.form,{action:'note',text:'',day:button.form.dataset.day},'Recado apagado.');
+  if(!button||saving||!window.confirm('Remover o seu recado de hoje?'))return;
+  void save(form,{action:'note',text:'',day:form.dataset.day},'Recado removido.',button);
  });
 }

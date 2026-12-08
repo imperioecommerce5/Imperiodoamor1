@@ -1,0 +1,41 @@
+/* Native date and select controls otherwise keep an intrinsic width on iPad. */
+html{max-inline-size:100%;overflow-x:hidden;overflow-x:clip}
+body{max-inline-size:100%;overflow-wrap:anywhere}
+#app{inline-size:100%;min-inline-size:0}
+.v13-calendar>*,.together-layout>*,.today-page,.daily-grid,.daily-grid>*,.calendar-sections,.calendar-main,.calendar-entry,.action-sheet,.sheet-body,.cycle-inner,.cycle-fields>*,.daily-form>*,.invite,.mood-picker,.face-picker>*{min-inline-size:0}
+.daily-form,.mood-picker,.cycle-inner{grid-template-columns:minmax(0,1fr)}
+:is(.v13-calendar,.together-layout,.mood-dialog,.note-drawer) :is(select,input,textarea){min-inline-size:0;max-inline-size:100%}
+:is(.v13-calendar,.together-layout,.mood-dialog,.note-drawer) :is(input[type=date],textarea,select){inline-size:100%;box-sizing:border-box}
+#phrase,#invite-edit-option{text-overflow:ellipsis}
+input[type=date]::-webkit-date-and-time-value{min-inline-size:0;text-align:left}
+.calendar-entry{grid-template-columns:minmax(0,1fr) auto}
+.calendar-entry-actions button{max-inline-size:100%;white-space:normal}
+.daily-date-list li{grid-template-columns:26px minmax(0,1fr) minmax(0,auto)}
+.daily-count{white-space:normal;text-align:right;max-inline-size:100px}
+.dialog,.mood-dialog{max-inline-size:calc(100vw - 24px)}
+.own-note-form:not([open]){display:none}
+.own-reaction{display:grid;min-inline-size:0;gap:6px;padding:9px 10px;border-radius:12px;background:#ffffff08}
+.care-actions{display:flex;gap:6px;flex-wrap:wrap}
+.care-actions button{padding:8px 12px;min-height:42px;font-size:12px}
+.invite-history summary{padding:9px 0;color:var(--muted);font-weight:650;cursor:pointer}
+.daily-own-note p{white-space:pre-wrap}
+.daily-own-note [data-note-action-status]:empty{display:none}
+.expanded-week{text-align:center;padding:clamp(15px,3.5vw,28px);background:radial-gradient(ellipse at top,#57304e 0,transparent 83%),var(--card)}
+.expanded-week h2{font:400 clamp(25px,5vw,37px)/1.04 var(--serif);letter-spacing:-.035em;margin:6px 0 11px}
+.large-dial{inline-size:min(100%,224px);margin:0 auto 13px}
+.large-dial .dial-center{gap:5px}
+.large-dial .dial-center span{font-size:clamp(14px,3.4vw,18px);font-weight:750}
+.large-dial .dial-center strong{font:400 clamp(43px,9vw,58px)/.95 var(--serif);color:var(--white)}
+.large-dial .dial-center small{font-size:12px}
+.week-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(3px,1vw,7px);margin-top:3px}
+.week-day{display:grid;justify-items:center;align-content:center;gap:2px;min-inline-size:0;min-block-size:50px;padding:4px 0;border-radius:10px;background:#ffffff07;border:1px solid var(--line);color:#f5d9e8;font-size:10px;line-height:1.05}
+.week-day.is-future{color:#a78e9f;border-color:#ffffff0c}
+.week-day b{font-size:13px;font-weight:700;color:#c59ab2}
+.week-day small{font-size:8px;line-height:1;color:inherit;white-space:nowrap}
+.week-day.is-logged{background:#ffa6c622;border-color:#ffc4d654}
+.week-day.is-logged b{color:#ffc4d6}
+.week-context{margin-top:12px;display:grid;gap:1px}
+.week-context p{font-size:13px}
+.week-context strong{color:var(--white)}
+.expanded-week .notice{margin-top:9px}
+@media (max-width:380px){.calendar-entry{grid-template-columns:minmax(0,1fr)}.calendar-entry-actions{justify-items:start}.daily-count{max-inline-size:75px}}

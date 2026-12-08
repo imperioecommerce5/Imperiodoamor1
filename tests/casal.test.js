@@ -4,7 +4,15 @@ process.env.STORAGE_REST_API_URL='https://mock.invalid';process.env.STORAGE_REST
 const {default:handler}=await import('../api/casal.js');
 const hashes=new Map(),rates=new Map();
 const H=k=>{if(!hashes.has(k))hashes.set(k,new Map());return hashes.get(k)};
-globalThis.fetch=async(_url,opts)=>{const [cmd,k,...a]=JSON.parse(opts.body);let result;switch(cmd){case 'HGET':result=H(k).get(a[0])??null;break;case 'HGETALL':result=[...H(k)].flat();break;case 'HSET':for(let i=0;i<a.length;i+=2)H(k).set(a[i],a[i+1]);result=a.length/2;break;case 'HDEL':result=a.reduce((n,f)=>n+Number(H(k).delete(f)),0);break;case 'DEL':result=+rates.delete(k);break;case 'EVAL':{const [_,key,...args]=a;if(k.includes('INCR')){result=(rates.get(key)||0)+1;rates.set(key,result)}else if(k.includes('HGETALL')){const [who,field,value]=args;result=0;if(![...H(key)].some(([f,v])=>f.startsWith('i:')&&JSON.parse(v).from===who&&JSON.parse(v).status==='pending')){H(key).set(field,value);result=1}}else{const [field,who,status]=args;const v=JSON.parse(H(key).get(field)||'null');result=0;if(v?.status==='pending'&&(status==='cancelled'?v.from===who:v.to===who)){v.status=status;H(key).set(field,JSON.stringify(v));result=1}}break}default:throw Error(cmd)}return {ok:true,json:async()=>({result})}};
+globalThis.fetch=async(_url,opts)=>{const [cmd,k,...a]=JSON.parse(opts.body);let result;switch(cmd){case 'HGET':result=H(k).get(a[0])??null;break;case 'HGETALL':result=[...H(k)].flat();break;case 'HSET':for(let i=0;i<a.length;i+=2)H(k).set(a[i],a[i+1]);result=a.length/2;break;case 'HDEL':result=a.reduce((n,f)=>n+Number(H(k).delete(f)),0);break;case 'DEL':result=+rates.delete(k);break;case 'EVAL':{const [_,key,...args]=a;if(k.includes('INCR')){result=(rates.get(key)||0)+1;rates.set(key,result)}else if(k.includes('-- manage-invite')){
+ const [field,actor,op,text]=args,v=JSON.parse(H(key).get(field)||'null');result=0;
+ if(v&&op==='reopen'&&v.to===actor&&v.status==='accepted'){v.status='pending';H(key).set(field,JSON.stringify(v));result=1}
+ else if(v&&v.from===actor&&v.status==='pending'&&op==='remove'){result=+H(key).delete(field)}
+ else if(v&&v.from===actor&&v.status==='pending'&&op==='edit'){v.text=text;H(key).set(field,JSON.stringify(v));result=1}
+}else if(k.includes('-- manage-reaction')){
+ const [field,id,day,op,code,nextId]=args,v=JSON.parse(H(key).get(field)||'null');result=0;
+ if(v?.id===id&&v.day===day){if(op==='remove')result=+H(key).delete(field);else{v.code=code;v.id=nextId;H(key).set(field,JSON.stringify(v));result=1}}
+}else if(k.includes('HGETALL')){const [who,field,value]=args;result=0;if(![...H(key)].some(([f,v])=>f.startsWith('i:')&&JSON.parse(v).from===who&&JSON.parse(v).status==='pending')){H(key).set(field,value);result=1}}else{const [field,who,status]=args;const v=JSON.parse(H(key).get(field)||'null');result=0;if(v?.status==='pending'&&(status==='cancelled'?v.from===who:v.to===who)){v.status=status;H(key).set(field,JSON.stringify(v));result=1}}break}default:throw Error(cmd)}return {ok:true,json:async()=>({result})}};
 async function call(body,session='',method=body?'POST':'GET',csrf=true){let status,output;const headers={};const req={method,body,headers:{cookie:session,'content-type':'application/json','x-imperio-request':csrf?'1':''}};const res={setHeader:(k,v)=>headers[k]=v,status(n){status=n;return this},json(v){output=v;return this}};await handler(req,res);return {status,body:output,cookie:headers['Set-Cookie']?.split(';')[0],headers};}
 test('seleção sem senha, sincronização e regras de interface',async()=>{
  assert.equal((await call()).status,401);
@@ -77,4 +85,35 @@ test('reação de rosto chega só do outro e responde ao recado vigente',async()
  assert.equal(received.theirReaction.code,'love');
  assert.equal(received.theirReaction.toNote,posted.myNoteId);
  assert.equal(received.myReaction,null);
+});
+
+test('quem enviou só gerencia convites pendentes e só quem aceitou desfaz o aceite',async()=>{
+ hashes.clear();
+ const r=(await call({action:'login',who:'rhuan'})).cookie,a=(await call({action:'login',who:'anne'})).cookie;
+ const create=await call({action:'invite',text:'Estou com saudade de você!'},r),id=create.body.invites[0].id;
+ const op=(actor,op,text)=>call({action:'invite-manage',id,op,text},actor);
+ const text='Que tal um tempo a dois?';
+ assert.equal((await op(a,'edit',text)).status,409);assert.equal((await op(a,'remove')).status,409);
+ assert.equal((await op(r,'edit',text)).body.invites[0].text,text);
+ assert.equal((await call({action:'reply',id,response:'accepted'},a)).body.invites[0].status,'accepted');
+ assert.equal((await op(r,'remove')).status,409);assert.equal((await op(r,'edit',text)).status,409);
+ assert.equal((await op(r,'reopen')).status,409);
+ assert.equal((await op(a,'reopen')).body.invites[0].status,'pending');
+ assert.deepEqual((await op(r,'remove')).body.invites,[]);
+ assert.deepEqual((await call(null,a)).body.invites,[]);
+});
+test('editar a própria reação mantém o vínculo e remoção não afeta a do outro',async()=>{
+ hashes.clear();
+ const r=(await call({action:'login',who:'rhuan'})).cookie,a=(await call({action:'login',who:'anne'})).cookie;
+ const posted=(await call({action:'note',text:'Oi'},a)).body;
+ const {day,myNoteId}=posted;
+ await call({action:'reaction',day,code:'smile',toNote:''},a);
+ const initial=(await call({action:'reaction',day,code:'love',toNote:myNoteId},r)).body.myReaction;
+ const op=(actor,op,id,code)=>call({action:'reaction-manage',day,id,op,code},actor);
+ assert.equal((await op(a,'remove',initial.id)).status,409);
+ const edited=(await op(r,'edit',initial.id,'support')).body.myReaction;
+ assert.equal(edited.toNote,myNoteId);assert.equal(edited.code,'support');assert.notEqual(edited.id,initial.id);
+ assert.equal((await op(r,'remove',initial.id)).status,409);
+ assert.equal((await op(r,'remove',edited.id)).body.myReaction,null);
+ const rest=(await call(null,a)).body;assert.equal(rest.myReaction.code,'smile');assert.equal(rest.theirReaction,null);assert.equal(rest.myNote,'Oi');
 });
