@@ -34,3 +34,12 @@ test('renders only the partner birthday countdown and escapes user notes',()=>{
  assert.match(html,/&lt;img&gt;/);assert.match(html,/maxlength="160"/);assert.equal(NOTE_LIMIT,160);
  assert.match(renderDaily({...s,dates:{...s.dates,monthly:true}}),/Nosso dia no mês/);
 });
+
+test('Início mostra recados e Calendário mostra datas, mantendo os formulários',()=>{
+ const state={user:{uid:'rhuan'},day:'2026-12-08',dates:{wedding:'2020-03-10'},theirNote:'Bom dia'};
+ const home=renderDaily(state,'note'),calendar=renderDaily(state,'dates');
+ assert.match(home,/data-daily-form="note"/);assert.match(home,/Bom dia/);
+ assert.doesNotMatch(home,/data-daily-form="dates"/);
+ assert.match(calendar,/data-daily-form="dates"/);assert.match(calendar,/Aniversário de casamento/);
+ assert.doesNotMatch(calendar,/data-daily-form="note"/);
+});

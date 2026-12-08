@@ -42,7 +42,7 @@ const labelYear=n=>n===1?'1 ano':n+' anos';
 const inputDate=(field,label,value,today)=>`<label>${label}<input type="date" name="${field}" value="${esc(value)}" min="1900-01-01" max="${esc(today)}" aria-label="${label}"></label>`;
 const controls=`<button type="submit" class="primary daily-save">Salvar</button>`;
 
-export function renderDaily({user,day,dates={},myNote='',theirNote=''}={}){
+export function renderDaily({user,day,dates={},myNote='',theirNote=''}={},view='both'){
  if(!Object.hasOwn(names,user?.uid)||!isDailyDate(day,{allowEmpty:false}))return '';
  const own=user.uid,other=own==='rhuan'?'anne':'rhuan';
  const partner=names[other],birth=dates?.birthdays||{},wedding=dates?.wedding||'',monthly=dates?.monthly===true;
@@ -58,20 +58,20 @@ export function renderDaily({user,day,dates={},myNote='',theirNote=''}={}){
  const yourBirthday=isDailyDate(birth[own],{today:day})?birth[own]:'';
  const weddingValue=isDailyDate(wedding,{today:day})?wedding:'';
  return `<div class="daily-grid" data-daily>
- <section class="card stack daily-dates" aria-labelledby="daily-dates-title">
+ ${view!=='note'? `<section class="card stack daily-dates" aria-labelledby="daily-dates-title">
   <div><div class="eyebrow">O que vem por aí</div><h2 id="daily-dates-title">Nossas datas</h2></div>
   ${list?`<ul class="daily-date-list">${list}</ul>`:'<p>As próximas datas aparecem aqui assim que vocês preencherem.</p>'}
-  <details class="daily-details"><summary>Configurar datas</summary><form data-daily-form="dates" class="daily-form" autocomplete="off">
+  <details class="daily-details" id="dates-sheet"><summary>Configurar datas</summary><form data-daily-form="dates" class="daily-form" autocomplete="off">
    ${inputDate('birthday','Meu aniversário',yourBirthday,day)}
    ${inputDate('wedding','Dia do casamento',weddingValue,day)}
    <label class="daily-check"><input type="checkbox" name="monthly"${monthly?' checked':''}> Mostrar nosso dia todo mês</label>
    ${controls}<p class="daily-status" role="status" aria-live="polite"></p>
   </form></details>
- </section>
- <section class="card stack daily-note" aria-labelledby="daily-note-title">
+ </section>` : ''}
+ ${view!=='dates'? `<section class="card stack daily-note" aria-labelledby="daily-note-title">
   <div><div class="eyebrow">Um detalhe do dia</div><h2 id="daily-note-title">Recado de hoje</h2></div>
   ${theirNote?`<div class="daily-incoming"><strong>${partner}</strong><p>${esc(theirNote)}</p><button type="button" class="link" data-act="inbox-note">Ler e reagir</button></div>`:`<p>${partner} ainda não deixou um recado hoje.</p>`}
-  <details class="daily-details"><summary>${myNote?'Editar meu recado':'Deixar um recado'}</summary>
+  <details class="daily-details" id="note-sheet"><summary>${myNote?'Editar meu recado':'Deixar um recado'}</summary>
    <form data-daily-form="note" data-day="${day}" class="daily-form" autocomplete="off">
     <label>Seu recado pra ${partner}<textarea name="text" maxlength="${NOTE_LIMIT}" rows="3" placeholder="Escreve um bom dia ou algo leve…">${esc(myNote)}</textarea></label>
     <small>É um recado por dia, sem aviso fora do app. A entrada é sem senha: não escreva mensagens íntimas.</small>
@@ -79,7 +79,7 @@ export function renderDaily({user,day,dates={},myNote='',theirNote=''}={}){
     <p class="daily-status" role="status" aria-live="polite"></p>
    </form>
   </details>
- </section></div>`;
+ </section>` : ''}</div>`;
 }
 
 export function mountDaily(root,{mutate,render,notify}={}){
