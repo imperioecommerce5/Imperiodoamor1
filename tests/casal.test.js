@@ -41,10 +41,25 @@ test('humor aparece no outro perfil sem revelar vontade e sem sair do dia atual'
 test('convites novos respeitam o perfil e preservam o histórico',async()=>{
  const {invitations}=await import('../public/checkin.js');
  const r=(await call({action:'login',who:'rhuan'})).cookie,a=(await call({action:'login',who:'anne'})).cookie;
- assert.equal(invitations.rhuan.length,4);assert.equal(invitations.anne.length,4);
+ assert.equal(invitations.rhuan.length,10);assert.equal(invitations.anne.length,10);
  assert.equal((await call({action:'invite',text:invitations.anne[0]},r)).status,400);
  const invite=await call({action:'invite',text:invitations.rhuan[2]},r);
  assert.equal(invite.status,200);
  assert.equal((await call(null,a)).body.invites[0].text,invitations.anne[2]);
  assert.ok((await call(null,a)).body.invites.some(v=>v.text==='Estou com saudade de você!'));
+});
+
+test('datas, recados e perguntas ficam independentes do check-in',async()=>{
+ const r=(await call({action:'login',who:'rhuan'})).cookie,a=(await call({action:'login',who:'anne'})).cookie;
+ assert.equal((await call({action:'dates',birthday:'1991-02-30',wedding:'',monthly:false},r)).status,400);
+ assert.equal((await call({action:'dates',birthday:'1991-02-28',wedding:'2023-03-31',monthly:true},r)).body.dates.monthly,true);
+ assert.equal((await call(null,a)).body.dates.birthdays.rhuan,'1991-02-28');
+ assert.equal((await call({action:'note',text:'Bom dia!'},r)).status,200);
+ assert.equal((await call(null,a)).body.theirNote,'Bom dia!');
+ const first=await call({action:'question',text:'Café na varanda'},r);
+ assert.equal(first.body.theirAnswer,'');
+ assert.equal((await call(null,a)).body.theirAnswer,'');
+ assert.equal((await call({action:'question',text:'O passeio'},a)).body.theirAnswer,'Café na varanda');
+ assert.equal((await call(null,r)).body.theirAnswer,'O passeio');
+ assert.equal((await call({action:'note',text:'',day:first.body.day},r)).body.myNote,'');
 });

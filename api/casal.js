@@ -28,8 +28,11 @@ async function state(cfg,who){
  const raw=await redis(cfg,'HGETALL',key);const entries=Array.isArray(raw)?Object.fromEntries(Array.from({length:raw.length/2},(_,i)=>[raw[i*2],raw[i*2+1]])):raw||{};
  const day=dayNow(),my=parse(entries['d:'+who]),their=parse(entries['d:'+other(who)]);const mine=my?.day===day?my.level:null;
  const myMood=parse(entries['h:'+who]),theirMood=parse(entries['h:'+other(who)]);
+ const readDaily=key=>{const item=parse(entries[key]);return item?.day===day&&typeof item.text==='string'?item.text:''};
+ const myNote=readDaily('note:'+who),theirNote=readDaily('note:'+other(who)),myAnswer=readDaily('qa:'+who),otherAnswer=readDaily('qa:'+other(who));
+ const dates={birthdays:{rhuan:entries['birthday:rhuan']||'',anne:entries['birthday:anne']||''},wedding:entries.wedding||'',monthly:entries.monthly==='1'};
  const todayMood=m=>m?.day===day&&validMoods(m.ids)?m.ids:[];
- return {user:{uid:who,name:people[who]},day,moments:Object.keys(entries).filter(k=>k.startsWith('m:')).map(k=>k.slice(2)).sort(),mine,myMood:todayMood(myMood),theirMood:todayMood(theirMood),theirs:mine!==null&&their?.day===day?their.level:null,invites:Object.entries(entries).filter(([k])=>k.startsWith('i:')).map(([,v])=>parse(v)).filter(Boolean).sort((a,b)=>b.createdAt-a.createdAt),reminders:entries['r:'+who]==='1'};
+ return {user:{uid:who,name:people[who]},day,dates,myNote,theirNote,myAnswer,theirAnswer:myAnswer?otherAnswer:'',moments:Object.keys(entries).filter(k=>k.startsWith('m:')).map(k=>k.slice(2)).sort(),mine,myMood:todayMood(myMood),theirMood:todayMood(theirMood),theirs:mine!==null&&their?.day===day?their.level:null,invites:Object.entries(entries).filter(([k])=>k.startsWith('i:')).map(([,v])=>parse(v)).filter(Boolean).sort((a,b)=>b.createdAt-a.createdAt),reminders:entries['r:'+who]==='1'};
 }
 const inviteScript=`local values=redis.call('HGETALL',KEYS[1]); for i=1,#values,2 do if string.sub(values[i],1,2)=='i:' then local v=cjson.decode(values[i+1]); if v.from==ARGV[1] and v.status=='pending' then return 0 end end end; redis.call('HSET',KEYS[1],ARGV[2],ARGV[3]); return 1`;
 const replyScript=`local raw=redis.call('HGET',KEYS[1],ARGV[1]); if not raw then return 0 end; local v=cjson.decode(raw); if v.status~='pending' then return 0 end; if (ARGV[3]=='cancelled' and v.from~=ARGV[2]) or (ARGV[3]~='cancelled' and v.to~=ARGV[2]) then return 0 end; v.status=ARGV[3]; redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(v)); return 1`;
@@ -47,6 +50,21 @@ export default async function handler(req,res){
   const who=session(req);if(!who)throw fail(401,'Entre no seu perfil.');
   if(req.method==='POST'){
    switch(body.action){
+    case 'dates':{
+     const {birthday,wedding,monthly}=body;
+     if(typeof monthly!=='boolean'||typeof birthday!=='string'||typeof wedding!=='string'||birthday&&!validDay(birthday)||wedding&&!validDay(wedding))throw fail(400,'Confira as datas antes de salvar.');
+     await redis(cfg,'HSET',key,'birthday:'+who,birthday,'wedding',wedding,'monthly',monthly?'1':'0');break;
+    }
+    case 'note':
+    case 'question':{
+     const field=(body.action==='note'?'note:':'qa:')+who, limit=body.action==='note'?160:240;
+     const day=dayNow();
+     if(typeof body.text!=='string'||body.text.trim().length>limit)throw fail(400,'Texto muito longo.');
+     if(body.day!==undefined&&body.day!==day)throw fail(409,'Virou o dia. Abra a tela novamente e tente outra vez.');
+     const text=body.text.trim();
+     if(text)await redis(cfg,'HSET',key,field,JSON.stringify({day,text}));else await redis(cfg,'HDEL',key,field);
+     break;
+    }
     case 'moment': if(!validDay(body.day)||typeof body.present!=='boolean')throw fail(400,'Data inválida.');if(body.present)await redis(cfg,'HSET',key,'m:'+body.day,'1');else await redis(cfg,'HDEL',key,'m:'+body.day);break;
     case 'checkin':{
      if(!Number.isInteger(body.level)||body.level<0||body.level>100||!validMoods(body.moods)||!body.moods.length)throw fail(400,'Escolha um ou dois humores e confira o nível de vontade.');

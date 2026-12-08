@@ -43,10 +43,42 @@ const shared=[
  'Hoje eu te chupo. Quero começar com uns beijos, ir descendo devagar e te ouvir dizer como gosta. Tá a fim? 😏',
  'Hoje você me chupa? Passa aquele perfume seu que eu adoro e vem me beijar. Quero sentir seu cheiro de pertinho e curtir você sem pressa. Topa? 😏',
 ];
+const newInvites=[
+ 'Faço um café e você me conta do seu dia. Vem?',
+ 'Que tal deitar mais cedo só pra conversar e ficar de conchinha?',
+ 'Quer uma massagem? Você escolhe onde eu começo.',
+ 'Passa aquele perfume que eu adoro. Quero te roubar um beijo demorado.',
+ 'Hoje eu quero tomar a iniciativa. Quer que eu te mostre o que imaginei?',
+ 'Tô com vontade de te dar prazer hoje. Me conta o que você quer?',
+];
 export const invitations={
- rhuan:['Tô com vontade de namorar minha esposa hoje. Tá no clima também? 😏','Quer uma massagem nas costas hoje? Escolhe a música que eu cuido do resto.',...shared],
- anne:['Hoje eu escolho o filme, você escolhe o doce. Fechado?','Vem cá me beijar como se a gente ainda estivesse no primeiro encontro.',...shared],
+ rhuan:['Tô com vontade de namorar minha esposa hoje. Tá no clima também? 😏','Quer uma massagem nas costas hoje? Escolhe a música que eu cuido do resto.',...shared,...newInvites],
+ anne:['Hoje eu escolho o filme, você escolhe o doce. Fechado?','Vem cá me beijar como se a gente ainda estivesse no primeiro encontro.',...shared,...newInvites],
 };
+export const inviteGroups=[
+ ['Aconchego',[4,5]],['Clima a dois',[0,1,6,7]],['Faísca',[2,3,8,9]],
+];
+const extraThoughts=[
+ [['cansado','exausto'],'Aconchego','Deixa a louça comigo. Você prefere descansar ou quer companhia?'],
+ [['sobrecarregado','estressado','irritado','exausto'],'Aconchego','Me fala uma coisa da sua lista que eu posso resolver hoje.'],
+ [['triste','ansioso','preocupado'],'Aconchego','Quer desabafar ou prefere que eu só fique aqui com você?'],
+ [['espaco'],'Aconchego','Tudo bem, amor. Te dou um tempo. Tô aqui quando quiser conversar.'],
+ [['feliz','orgulhoso','animado','empolgado','grato'],'Clima a dois','Me conta a melhor parte. Quero comemorar com você.'],
+ [['saudade','carente'],'Clima a dois','Quer escolher um horário hoje pra gente ficar só nós dois?'],
+];
+const flirtyThoughts=['Quer começar com um beijo demorado e ver onde vai?','Passa aquele perfume seu que eu amo e vem ficar pertinho.','Quer uma massagem mais íntima? Você me diz o que gosta.'];
+export function careGroups(ids,mutual=false){
+ if(!ids.length)return [];
+ const light=extraThoughts.filter(([states,theme])=>theme==='Aconchego'&&states.some(s=>ids.includes(s))).map(([, ,line])=>line);
+ const date=extraThoughts.filter(([states,theme])=>theme==='Clima a dois'&&states.some(s=>ids.includes(s))).map(([, ,line])=>line);
+ const base=moodIdeas(ids);
+ const out=[['Aconchego',[...new Set([...light,...base])]]];
+ if(!ids.includes('espaco')){
+   if(date.length)out.push(['Clima a dois',date]);
+   if(mutual)out.push(['Faísca',flirtyThoughts]);
+ }
+ return out;
+}
 const legacy=['Que tal um tempo a dois?','Estou com saudade de você!','Bora marcar um encontro?'];
 export const validInvite=(who,text)=>Object.hasOwn(invitations,who)&&(invitations[who].includes(text)||legacy.includes(text));
 export function moodIdeas(ids) {
