@@ -1,4 +1,4 @@
-# Império do Amor V4 — humor de hoje e termômetro semanal
+# Império do Amor V5 — humor de hoje e termômetro semanal
 
 Esta versão mantém a seleção de perfil sem PIN e o banco existente. Não é um aplicativo autenticado: qualquer pessoa com acesso ao endereço pode selecionar qualquer perfil, consultar, alterar e excluir dados. O cookie apenas lembra a seleção. A regra de revelar respostas após ambos registrarem é uma regra de interface, não garantia de sigilo. Use somente com concordância dos dois. Antes de publicar esta versão, prefira um repositório privado e proteja o endereço do aplicativo com controle de acesso para os dois. Não publique os convites íntimos em repositório aberto. Repositório privado e noindex não protegem a hospedagem.
 
@@ -19,3 +19,5 @@ Esta versão mantém a seleção de perfil sem PIN e o banco existente. Não é 
 - Termômetro de domingo a sábado: zero dias, 1 dia ou 2 dias ou mais. Os registros antigos ficam no histórico.
 - No check-in, escolha até dois humores e salve junto com o nível de vontade. O humor aparece para o outro perfil sem precisar responder; o nível de vontade continua oculto até os dois responderem. Tocar no humor do outro abre até três sugestões, sem presentes pelo app.
 - Quatro convites por perfil, com duas frases compartilhadas. Convites e registros antigos são preservados.
+
+- V5: cartões de corpo inteiro em primeiro lugar, painel de close com reações alternáveis, nove poses e nove retratos por personagem, chinelos e layout para tablet e desktop.

@@ -11,3 +11,45 @@
 .mood-picker{display:grid;gap:8px;margin-bottom:12px;padding-bottom:13px;border-bottom:1px solid var(--line)}.picked{font-size:12px;color:var(--pink);min-height:18px}.mood-group{background:#ffffff07;border:1px solid var(--line);border-radius:12px}.mood-group summary{padding:10px 12px;cursor:pointer;font-size:13px;font-weight:700}.mood-options{display:flex;flex-wrap:wrap;gap:7px;padding:0 9px 9px}.mood-option{font-size:12px;padding:8px 9px}.mood-option[aria-pressed=true]{border-color:var(--pink);background:#ff83aa26;color:var(--white)}.mood-dialog{background:var(--card);color:var(--white);border:1px solid var(--line);border-radius:22px;width:min(92%,420px);padding:18px;box-shadow:0 20px 70px #0008}.mood-dialog::backdrop{background:#140d18bb}.mood-dialog ul{display:grid;gap:9px;padding-left:23px;margin:3px 0 9px;font-size:14px;line-height:1.5}.mood-dialog form{margin:0}
 
 .mood-stage img{position:absolute;inset:0;display:block;max-height:100%;pointer-events:none}
+
+/* V5: scenes use separate full-body and face atlases. */
+.avatar-art{display:block;width:100%;aspect-ratio:1;background-repeat:no-repeat;background-size:300% 300%;background-position:var(--tile-x) var(--tile-y);pointer-events:none}
+.avatar-art.atlas-rhuan-body{background-image:url('/assets/rhuan-v5-body.webp')}.avatar-art.atlas-anne-body{background-image:url('/assets/anne-v5-body.webp')}
+.avatar-art.atlas-rhuan-face{background-image:url('/assets/rhuan-v5-face.webp')}.avatar-art.atlas-anne-face{background-image:url('/assets/anne-v5-face.webp')}
+.gate-duo{display:grid;grid-template-columns:repeat(2,1fr);width:min(100%,260px);margin:0 auto}.gate-duo .avatar-art{filter:drop-shadow(0 9px 11px #0d03176b)}
+.profile-direct span.avatar-art{display:block;border:0;border-radius:0;background-color:transparent;padding:0;width:min(100%,126px);filter:drop-shadow(0 7px 10px #170b2480)}
+.moods-board h2{margin-top:4px;font-size:clamp(18px,2.5vw,24px)}.avatar-hint{font-size:12px;margin-top:3px}
+.mood-person.avatar-card{background:radial-gradient(ellipse at 50% 30%,#ff84ad16,transparent 74%),#ffffff07;color:var(--white);width:100%;padding:8px 5px;transition:background-color .2s,border-color .2s,transform .2s}.avatar-card:is(:hover,:focus-visible){border-color:#ff83aa90;background-color:#ff83aa12}.avatar-card:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.avatar-card .mood-stage{height:auto;min-height:110px;aspect-ratio:1;max-width:230px;overflow:visible}.avatar-card .mood-stage .avatar-art{transform-origin:50% 90%;animation:amor-idle 5s ease-in-out infinite}
+.avatar-card .mood-chip{display:flex;align-items:center;justify-content:center;gap:5px;font-size:11px;font-weight:600;color:#f2d9e7;padding:4px 2px}
+.avatar-card .mood-chip span{color:var(--pink);font-size:17px;font-weight:700}
+.mood-enter[data-motion=joy] .avatar-art,.mood-enter[data-motion=bright] .avatar-art{animation:amor-joy .85s cubic-bezier(.25,.6,.3,1) both,amor-idle 5s .85s ease-in-out infinite}
+.mood-enter[data-motion=tired] .avatar-art{animation:amor-tired 1.2s ease-in-out both,amor-idle 5s 1.2s ease-in-out infinite}
+.mood-enter[data-motion=thought] .avatar-art,.mood-enter[data-motion=tender] .avatar-art{animation:amor-tender 1s ease-in-out both,amor-idle 5s 1s ease-in-out infinite}
+.mood-enter[data-motion=tense] .avatar-art{animation:avatar-tense .6s ease-out both,amor-idle 5s .6s ease-in-out infinite}
+.avatar-dialog{width:min(94%,690px);max-height:90dvh;max-height:90svh;overflow:auto;padding:17px}
+.avatar-detail-top{display:flex;justify-content:space-between;align-items:center;gap:10px}.avatar-close{width:44px;min-height:44px;padding:0;font-size:25px;line-height:1}.avatar-detail-grid{display:grid;gap:12px;align-items:center}
+.avatar-close-stage{width:min(100%,225px);aspect-ratio:1;overflow:hidden;margin:auto;border-radius:24px;background:radial-gradient(ellipse at 55% 46%,#ffafcd31 0,transparent 70%),#221527}
+.avatar-close-stage .avatar-art{animation:avatar-reveal .42s cubic-bezier(.2,.65,.28,1) both;transform-origin:50% 75%}
+.avatar-close-stage [data-motion=joy],.avatar-close-stage [data-motion=bright]{animation:avatar-pop .67s cubic-bezier(.2,.65,.28,1) both}
+.avatar-close-stage [data-motion=tired]{animation:avatar-slow .84s ease-in-out both}
+.avatar-close-stage [data-motion=tense]{animation:avatar-tense .52s ease-out both}
+.avatar-close-stage [data-motion=thought],.avatar-close-stage [data-motion=tender]{animation:avatar-thought .75s ease-out both}
+.avatar-detail-copy{display:grid;align-content:center;gap:10px}.avatar-detail-copy #avatar-current{font-weight:750;color:var(--white)}.avatar-switch{display:flex;gap:6px;flex-wrap:wrap}
+@keyframes avatar-reveal{from{opacity:.25;transform:translateY(4px) scale(.965)}to{opacity:1;transform:none}}
+@keyframes avatar-pop{0%{opacity:.35;transform:translateY(6px) scale(.96)}52%{opacity:1;transform:translateY(-3px) rotate(-3deg) scale(1.035)}100%{transform:none}}
+@keyframes avatar-slow{0%{opacity:.45}50%{opacity:1;transform:translateY(4px) rotate(3deg) scaleY(.98)}100%{transform:none}}
+@keyframes avatar-thought{0%{opacity:.4;transform:rotate(-2deg) scale(.98)}65%{opacity:1;transform:rotate(2deg)}100%{transform:none}}
+@keyframes avatar-tense{0%{opacity:.65}24%{opacity:1;transform:translateX(-2px)}58%{transform:translateX(2px)}100%{transform:none}}
+@media(min-width:650px){
+ #app{max-width:1050px;padding-left:24px;padding-right:24px}.nav{max-width:1050px}
+ .dashboard{grid-template-columns:1fr 1fr;gap:16px}.dashboard .card{margin-bottom:0}.dashboard .moods-board{grid-column:1/-1}.dashboard-sintonia{grid-column:1/-1}
+ .avatar-card .mood-stage{max-width:208px}.avatar-card .mood-chip{font-size:13px}.avatar-hint{font-size:13px}
+ .avatar-detail-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}.avatar-close-stage{width:min(100%,265px)}
+ .gate{max-width:470px}.gate-duo{width:290px}
+}
+@media(min-width:1000px){
+ #app{max-width:1220px;padding-inline:32px}.nav{max-width:1156px}
+ .dashboard{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px}.dashboard .moods-board{grid-column:1;grid-row:1/span 3}
+ .dashboard .week,.dashboard-calendar,.dashboard-sintonia{grid-column:2}.avatar-card .mood-stage{max-width:252px}.mood-person.avatar-card{padding:12px}
+}
