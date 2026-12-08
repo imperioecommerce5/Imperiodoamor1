@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 const people={rhuan:'Rhuan',anne:'Anne'};
-const phrases=['Que tal um tempo a dois?','Estou com saudade de você!','Bora marcar um encontro?'];
+import { validMoods, validInvite } from '../public/checkin.js';
 const prefix='imperio-amor:v2:'+(['preview','development'].includes(process.env.VERCEL_ENV)?process.env.VERCEL_ENV:'production');
 const key=prefix+':data';
 const cookie='imperio_amor_profile';
@@ -27,7 +27,9 @@ function validDay(s){if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s)||s>'
 async function state(cfg,who){
  const raw=await redis(cfg,'HGETALL',key);const entries=Array.isArray(raw)?Object.fromEntries(Array.from({length:raw.length/2},(_,i)=>[raw[i*2],raw[i*2+1]])):raw||{};
  const day=dayNow(),my=parse(entries['d:'+who]),their=parse(entries['d:'+other(who)]);const mine=my?.day===day?my.level:null;
- return {user:{uid:who,name:people[who]},day,moments:Object.keys(entries).filter(k=>k.startsWith('m:')).map(k=>k.slice(2)).sort(),mine,theirs:mine!==null&&their?.day===day?their.level:null,invites:Object.entries(entries).filter(([k])=>k.startsWith('i:')).map(([,v])=>parse(v)).filter(Boolean).sort((a,b)=>b.createdAt-a.createdAt),reminders:entries['r:'+who]==='1'};
+ const myMood=parse(entries['h:'+who]),theirMood=parse(entries['h:'+other(who)]);
+ const todayMood=m=>m?.day===day&&validMoods(m.ids)?m.ids:[];
+ return {user:{uid:who,name:people[who]},day,moments:Object.keys(entries).filter(k=>k.startsWith('m:')).map(k=>k.slice(2)).sort(),mine,myMood:todayMood(myMood),theirMood:todayMood(theirMood),theirs:mine!==null&&their?.day===day?their.level:null,invites:Object.entries(entries).filter(([k])=>k.startsWith('i:')).map(([,v])=>parse(v)).filter(Boolean).sort((a,b)=>b.createdAt-a.createdAt),reminders:entries['r:'+who]==='1'};
 }
 const inviteScript=`local values=redis.call('HGETALL',KEYS[1]); for i=1,#values,2 do if string.sub(values[i],1,2)=='i:' then local v=cjson.decode(values[i+1]); if v.from==ARGV[1] and v.status=='pending' then return 0 end end end; redis.call('HSET',KEYS[1],ARGV[2],ARGV[3]); return 1`;
 const replyScript=`local raw=redis.call('HGET',KEYS[1],ARGV[1]); if not raw then return 0 end; local v=cjson.decode(raw); if v.status~='pending' then return 0 end; if (ARGV[3]=='cancelled' and v.from~=ARGV[2]) or (ARGV[3]~='cancelled' and v.to~=ARGV[2]) then return 0 end; v.status=ARGV[3]; redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(v)); return 1`;
@@ -46,9 +48,15 @@ export default async function handler(req,res){
   if(req.method==='POST'){
    switch(body.action){
     case 'moment': if(!validDay(body.day)||typeof body.present!=='boolean')throw fail(400,'Data inválida.');if(body.present)await redis(cfg,'HSET',key,'m:'+body.day,'1');else await redis(cfg,'HDEL',key,'m:'+body.day);break;
+    case 'checkin':{
+     if(!Number.isInteger(body.level)||body.level<0||body.level>100||!validMoods(body.moods)||!body.moods.length)throw fail(400,'Escolha um ou dois humores e confira o nível de vontade.');
+     const day=dayNow();
+     await redis(cfg,'HSET',key,'d:'+who,JSON.stringify({day,level:body.level}),'h:'+who,JSON.stringify({day,ids:body.moods}));break;
+    }
     case 'desire': if(!Number.isInteger(body.level)||body.level<0||body.level>100)throw fail(400,'Nível inválido.');await redis(cfg,'HSET',key,'d:'+who,JSON.stringify({day:dayNow(),level:body.level}));break;
+    case 'remove-checkin':await redis(cfg,'HDEL',key,'d:'+who,'h:'+who);break;
     case 'remove-desire':await redis(cfg,'HDEL',key,'d:'+who);break;
-    case 'invite':{if(!phrases.includes(body.text))throw fail(400,'Convite inválido.');const id=randomUUID(),v={id,from:who,to:other(who),text:body.text,status:'pending',createdAt:Date.now()};if(!await redis(cfg,'EVAL',inviteScript,1,key,who,'i:'+id,JSON.stringify(v)))throw fail(409,'Você já tem um convite pendente.');break;}
+    case 'invite':{if(!validInvite(who,body.text))throw fail(400,'Convite inválido.');const id=randomUUID(),v={id,from:who,to:other(who),text:body.text,status:'pending',createdAt:Date.now()};if(!await redis(cfg,'EVAL',inviteScript,1,key,who,'i:'+id,JSON.stringify(v)))throw fail(409,'Você já tem um convite pendente.');break;}
     case 'reply': if(typeof body.id!=='string'||! /^[a-f0-9-]{36}$/.test(body.id)||!['accepted','declined','cancelled'].includes(body.response))throw fail(400,'Resposta inválida.');if(!await redis(cfg,'EVAL',replyScript,1,key,'i:'+body.id,who,body.response))throw fail(409,'Convite indisponível ou já respondido.');break;
     case 'reminders':if(typeof body.enabled!=='boolean')throw fail(400,'Preferência inválida.');await redis(cfg,'HSET',key,'r:'+who,body.enabled?'1':'0');break;
     default:throw fail(400,'Ação inválida.');
