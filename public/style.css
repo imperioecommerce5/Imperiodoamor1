@@ -53,3 +53,22 @@
  .dashboard{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px}.dashboard .moods-board{grid-column:1;grid-row:1/span 3}
  .dashboard .week,.dashboard-calendar,.dashboard-sintonia{grid-column:2}.avatar-card .mood-stage{max-width:252px}.mood-person.avatar-card{padding:12px}
 }
+
+/* A roupa especial é acionada exclusivamente pela rota Sintonia. */
+.avatar-art.atlas-rhuan-body.sintonia-look{background-image:url('/assets/rhuan-v6-body.webp')}
+.avatar-art.atlas-anne-body.sintonia-look{background-image:url('/assets/anne-v6-body.webp')}
+.avatar-art.atlas-rhuan-face.sintonia-look{background-image:url('/assets/rhuan-v6-face.webp')}
+.avatar-art.atlas-anne-face.sintonia-look{background-image:url('/assets/anne-v6-face.webp')}
+.week-content{display:grid;grid-template-columns:minmax(86px,112px) minmax(0,1fr);align-items:center;gap:12px;margin-top:8px}
+.weekly-dial{position:relative;display:grid;place-items:center;aspect-ratio:1;color:var(--heat)}
+.weekly-dial svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.weekly-dial circle{fill:none;stroke-width:7}
+.dial-track{stroke:#ffffff1c}.dial-arc{stroke:var(--heat);stroke-linecap:round;filter:drop-shadow(0 0 5px var(--heat))}
+.dial-center{display:grid;justify-items:center;gap:1px;line-height:1.05;font-size:23px}.dial-center strong{color:var(--white);font-size:18px}
+.week-copy h2{margin:0 0 4px}.week-copy p{font-size:12px}.week-copy strong,.week-copy small{display:block}.week-copy strong{margin-top:5px;font-size:14px}
+.moment-dialog{width:min(92%,470px);padding:0;border:1px solid #ffc1da40;max-height:89dvh;overflow:auto}
+.moment-copy{display:grid;gap:8px;padding:18px;text-align:center;background:linear-gradient(#482838,#281827)}
+.moment-result[data-theme=warm] .moment-copy{background:linear-gradient(#51302f,#291a2a)}
+.moment-scene{width:100%;aspect-ratio:1;background:#422435 url('/assets/moment-scenes-v6.webp') var(--scene-x) var(--scene-y)/200% 300% no-repeat;animation:moment-glow .7s ease-out both}
+.moment-copy button{margin-top:4px;width:100%}.moment-copy p{font-size:14px}
+@keyframes moment-glow{from{opacity:.4;filter:brightness(.75)}to{opacity:1;filter:brightness(1)}}
+@media(min-width:900px){.week-content{grid-template-columns:118px minmax(0,1fr);gap:16px}}
