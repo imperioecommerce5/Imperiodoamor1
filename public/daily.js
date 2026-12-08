@@ -42,18 +42,25 @@ const labelYear=n=>n===1?'1 ano':n+' anos';
 const inputDate=(field,label,value,today)=>`<label>${label}<input type="date" name="${field}" value="${esc(value)}" min="1900-01-01" max="${esc(today)}" aria-label="${label}"></label>`;
 const controls=`<button type="submit" class="primary daily-save">Salvar</button>`;
 
-export function renderDaily({user,day,dates={},myNote='',theirNote=''}={},view='both'){
- if(!Object.hasOwn(names,user?.uid)||!isDailyDate(day,{allowEmpty:false}))return '';
- const own=user.uid,other=own==='rhuan'?'anne':'rhuan';
- const partner=names[other],birth=dates?.birthdays||{},wedding=dates?.wedding||'',monthly=dates?.monthly===true;
+export function upcomingDates({user,day,dates={}}={}){
+ if(!Object.hasOwn(names,user?.uid)||!isDailyDate(day,{allowEmpty:false}))return [];
+ const other=user.uid==='rhuan'?'anne':'rhuan',birth=dates?.birthdays||{},wedding=dates?.wedding||'',monthly=dates?.monthly===true;
  const items=[];
  const birthday=nextAnnual(birth[other],day);
  const anniversary=nextAnnual(wedding,day);
  const month=monthly?nextMonthly(wedding,day):null;
- if(birthday)items.push({...birthday,icon:'🎂',title:'Aniversário '+(other==='anne'?'da ':'do ')+partner});
+ if(birthday)items.push({...birthday,icon:'🎂',title:'Aniversário '+(other==='anne'?'da Anne':'do Rhuan')});
  if(anniversary)items.push({...anniversary,icon:'💍',title:'Aniversário de casamento',detail:anniversary.years>0?labelYear(anniversary.years)+' de casados':''});
  if(month)items.push({...month,icon:'♡',title:'Nosso dia no mês'});
  items.sort((a,b)=>a.days-b.days);
+ return items.map(item=>({...item,count:countdown(item.days),short:formatShort(item.at)}));
+}
+
+export function renderDaily({user,day,dates={},myNote='',theirNote=''}={},view='both'){
+ if(!Object.hasOwn(names,user?.uid)||!isDailyDate(day,{allowEmpty:false}))return '';
+ const own=user.uid,other=own==='rhuan'?'anne':'rhuan';
+ const partner=names[other],birth=dates?.birthdays||{},wedding=dates?.wedding||'',monthly=dates?.monthly===true;
+ const items=upcomingDates({user,day,dates});
  const list=items.map(x=>`<li><span class="daily-date-icon" aria-hidden="true">${x.icon}</span><div><strong>${x.title}</strong><small>${formatShort(x.at)}${x.detail?' · '+x.detail:''}</small></div><span class="daily-count${x.days===0?' is-today':''}">${countdown(x.days)}</span></li>`).join('');
  const yourBirthday=isDailyDate(birth[own],{today:day})?birth[own]:'';
  const weddingValue=isDailyDate(wedding,{today:day})?wedding:'';

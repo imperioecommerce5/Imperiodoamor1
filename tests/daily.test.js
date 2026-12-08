@@ -43,3 +43,10 @@ test('Início mostra recados e Calendário mostra datas, mantendo os formulário
  assert.match(calendar,/data-daily-form="dates"/);assert.match(calendar,/Aniversário de casamento/);
  assert.doesNotMatch(calendar,/data-daily-form="note"/);
 });
+
+test('Próximas datas mostra o aniversário do outro e descarta o que não está cadastrado', async()=>{
+ const {upcomingDates}=await import('../public/daily.js');
+ const state={user:{uid:'rhuan'},day:'2026-12-08',dates:{birthdays:{rhuan:'1995-12-09',anne:'1997-12-19'},wedding:'2021-12-08',monthly:false}};
+ assert.deepEqual(upcomingDates(state).map(x=>[x.title,x.count]),[['Aniversário de casamento','Hoje!'],['Aniversário da Anne','Faltam 11 dias']]);
+ assert.equal(upcomingDates({...state,dates:{birthdays:{rhuan:'1995-12-09'}}}).length,0);
+});

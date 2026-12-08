@@ -80,3 +80,24 @@ export function togetherScene(rhuan=[],anne=[]){
  if(rSpace&&aSpace)scene.text='Hoje os dois pediram espaço. Dá pra fazer um carinho e depois deixar cada um no seu canto.';
  return scene;
 }
+
+// Visible captions reflect the check-in; illustration alt text stays descriptive.
+const carePhrases={
+ cansado:['cansado','cansada'],exausto:['exausto','exausta'],sobrecarregado:['sobrecarregado','sobrecarregada'],
+ estressado:['estressado','estressada'],irritado:['irritado','irritada'],triste:['triste','triste'],
+ ansioso:['ansioso','ansiosa'],preocupado:['preocupado','preocupada'],
+};
+export function sceneCaption(key,rhuan=[],anne=[]){
+ const feeling=(ids,f)=>carePhrases[ids.find(id=>Object.hasOwn(carePhrases,id))]?.[f];
+ if(key==='care-anne')return [feeling(anne,1)?'Anne tá '+feeling(anne,1)+' hoje.':'Hoje a Anne precisa de carinho.','Hoje o carinho é por conta dele.'];
+ if(key==='care-rhuan')return [feeling(rhuan,0)?'Rhuan tá '+feeling(rhuan,0)+' hoje.':'Hoje o Rhuan precisa de carinho.','Hoje o carinho é por conta dela.'];
+ if(rhuan.includes('espaco')&&anne.includes('espaco'))return ['Hoje os dois precisam de um tempinho.','Dar espaço também é carinho.'];
+ return ({
+  'space-anne':['Anne precisa de um tempinho hoje.','Dar espaço também é carinho.'],
+  'space-rhuan':['Rhuan precisa de um tempinho hoje.','Dar espaço também é carinho.'],
+  rest:['O dia pesou pros dois.','Hoje vale ir com calma.'],
+  celebrate:['Os dois estão pra cima hoje.','A alegria é dos dois.'],
+  coffee:['Hoje é dia de ir sem pressa.','Estar junto já faz bem.'],
+  embrace:[rhuan.includes('saudade')||anne.includes('saudade')?'Hoje bateu saudade.':'Hoje deu vontade de ficar mais perto.','Um carinho cai bem.'],
+ })[key]||['',''];
+}

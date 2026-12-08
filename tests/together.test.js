@@ -3,7 +3,7 @@ import {moods} from '../public/checkin.js';
 import {duoMotion} from '../public/duo-motion.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {questions,questionOf,togetherScene} from '../public/together.js';
+import {questions,questionOf,togetherScene,sceneCaption} from '../public/together.js';
 test('48 perguntas únicas, ordem diária estável',()=>{
  const dates=Array.from({length:48},(_,i)=>new Date(Date.UTC(2026,11,8+i)).toISOString().slice(0,10));
  assert.equal(questions.length,48);
@@ -33,4 +33,10 @@ test('cada combinação escolhe uma cena integrada animada',()=>{
   used.add(key);
  }
  assert.equal(used.size,8);
+});
+
+test('legenda do acolhimento fala do humor, não narra a ilustração',()=>{
+ assert.deepEqual(sceneCaption('care-anne',['feliz'],['saudade','cansado']),['Anne tá cansada hoje.','Hoje o carinho é por conta dele.']);
+ assert.deepEqual(sceneCaption('care-rhuan',['preocupado'],['feliz']),['Rhuan tá preocupado hoje.','Hoje o carinho é por conta dela.']);
+ assert.deepEqual(sceneCaption('space-rhuan',['espaco'],['espaco']),['Hoje os dois precisam de um tempinho.','Dar espaço também é carinho.']);
 });
