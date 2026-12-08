@@ -1,3 +1,4 @@
+import { reactions as faceReactions, validReaction, unreadFlags } from './reactions.js';
 import { renderDaily, mountDaily } from './daily.js';
 import { renderCycle, mountCycle } from './cycle.js';
 import { questionOf, togetherScene } from './together.js';
@@ -25,13 +26,86 @@ function moodCard(person,ids,isMine,look){
  return `<button type="button" class="mood-person avatar-card" data-act="avatar-detail" data-person="${person.uid}" data-look="${look}" data-moodpose="${pose.key}" data-motion="${pose.motion}" aria-haspopup="dialog"><span class="mood-stage">${avatarArt(person,'body',ids[0],look)}</span><strong>${esc(person.name)}${isMine?' <small>· Você</small>':''}</strong><span class="mood-chip">${esc(text)} <span aria-hidden="true">›</span></span></button>`;
 }
 function moodPair(look='home'){return `<section class="card stack moods-board"><div><div class="eyebrow">Check-in do casal</div><h2>Como estamos hoje?</h2><p class="avatar-hint">Toque num personagem pra ver de perto.</p></div><div class="mood-pair">${moodCard(user,myMood,true,look)}${moodCard(other,theirMood,false,look)}</div></section>`}
+function inboxSeen(){
+ const key='imperio-inbox:'+user.uid;
+ try{const seen=JSON.parse(localStorage.getItem(key)||'{}');return seen&&typeof seen==='object'?{...seen,...localSeen[user.uid]}:localSeen[user.uid]||{}}catch{return localSeen[user.uid]||{}}
+}
+const localSeen={};
+function markInbox(kind,id){
+ const seen={...inboxSeen(),[kind]:id};localSeen[user.uid]=seen;
+ try{localStorage.setItem('imperio-inbox:'+user.uid,JSON.stringify(seen))}catch{}
+}
+function inbox(){
+ const flags=unreadFlags(currentDaily,inboxSeen());
+ if(!flags.note&&!flags.reaction)return '';
+ return `<section class="card stack inbox-now"><div><div class="eyebrow">Chegou pra você</div><h2>Do outro lado 💌</h2></div><div class="inbox-actions">${flags.note?`<button type="button" class="secondary" data-act="inbox-note">Ler recado de ${esc(other.name)}</button>`:''}${flags.reaction?`<button type="button" class="secondary" data-act="inbox-reaction">Ver reação de ${esc(other.name)}</button>`:''}</div></section>`;
+}
+function cardOfDay(){
+ const tile=(p,ids,self)=>`<div class="day-person">${avatarArt(p,'body',ids[0])}<div><strong>${esc(p.name)}${self?' <small>· Você</small>':''}</strong><p>${esc(moodsLabel(ids))}</p><button type="button" class="link" data-act="${self?'quick-checkin':'partner-glance'}">${self?(ids.length?'Meu check-in':'Fazer check-in'):'Ver como está'}</button></div></div>`;
+ return `<section class="card stack day-card"><div><div class="eyebrow">Resumo de hoje</div><h2>Como estamos hoje?</h2></div><div class="day-people">${tile(user,myMood,true)}${tile(other,theirMood,false)}</div></section>`;
+}
+function createDialog(title,body,origin){
+ if(document.querySelector('dialog[open]'))return null;
+ const d=document.createElement('dialog');d.className='mood-dialog interaction-dialog';d.setAttribute('aria-labelledby','interaction-title');
+ d.innerHTML=`<div class="stack"><div class="avatar-detail-top"><h2 id="interaction-title">${esc(title)}</h2><form method="dialog"><button class="secondary avatar-close" autofocus aria-label="Fechar">×</button></form></div>${body}</div>`;
+ document.body.append(d);d.addEventListener('close',()=>{d.remove();if(origin?.isConnected)origin.focus()},{once:true});d.showModal();return d;
+}
+function previewPartner(button){
+ const hasNote=Boolean(currentDaily.theirNote),hasReaction=validReaction(currentDaily.theirReaction?.code);
+ const body=`<div class="glance-summary">${avatarArt(other,'body',theirMood[0])}<p><strong>Humor de hoje</strong><br>${esc(moodsLabel(theirMood))}</p></div><div class="inbox-actions">${hasNote?'<button type="button" data-jump="note">Ler recado</button>':''}${hasReaction?'<button type="button" class="secondary" data-jump="reaction">Ver reação</button>':''}<button type="button" class="secondary" data-jump="sintonia">Ir pra Sintonia</button></div>`;
+ const d=createDialog('Hoje, '+other.name,body,button);if(!d)return;
+ d.addEventListener('click',e=>{
+  const to=e.target.closest('[data-jump]')?.dataset.jump;if(!to)return;d.close();
+  if(to==='sintonia'){showSintonia();return}
+  showInbox(to,button);
+ });
+}
+function showSintonia(){
+ tab='desire';render();app.querySelector('.moods-board h2')?.scrollIntoView({block:'start'});
+}
+function showInbox(kind,button){
+ const isNote=kind==='note',item=currentDaily.theirReaction;
+ const id=isNote?currentDaily.theirNoteId:item?.id;
+ if(isNote?!currentDaily.theirNote:!validReaction(item?.code))return;
+ if(id)markInbox(kind,id);
+ render();
+ const rec=isNote?null:faceReactions[item.code];
+ const label=isNote?'Recado de ':'Reação de ';
+ const body=isNote
+  ?`<div class="inbox-message"><p>${esc(currentDaily.theirNote)}</p></div><button type="button" data-reply-note>Reagir com meu personagem</button>`
+  :`<div class="received-face">${avatarArt(other,'face',rec.mood)}</div><p class="received-label">${esc(rec.label)}${item.toNote&&item.toNote===currentDaily.myNoteId?' · No seu recado':''}</p><button type="button" data-reply-note>Mandar uma reação de volta</button>`;
+ const d=createDialog(label+other.name,body,app.querySelector('nav [data-tab="home"]')||button);
+ d?.querySelector('[data-reply-note]')?.addEventListener('click',()=>{d.close();showSintonia();reactionPicker(isNote?id:'',app.querySelector('[data-act="face-picker"]'))});
+}
+function reactionPicker(toNote='',from){
+ const visual=Object.entries(faceReactions).map(([k,r])=>`<button type="button" class="secondary face-choice" aria-pressed="false" data-face="${k}">${avatarArt(user,'face',r.mood)}<span>${esc(r.label)}</span></button>`).join('');
+ const d=createDialog('Como você quer reagir?',`<p>${toNote?'Vai aparecer como reação ao recado.':'O outro vai ver seu rosto reagindo quando abrir o app.'}</p><div class="face-picker" role="group" aria-label="Expressões do meu personagem">${visual}</div><button type="button" data-face-send disabled>Enviar reação</button><p class="face-feedback" role="status"></p>`,from);
+ if(!d)return;
+ let choice='',sending=false;
+ d.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b||sending)return;
+  if(validReaction(b.dataset.face)){
+   choice=b.dataset.face;for(const option of d.querySelectorAll('[data-face]'))option.setAttribute('aria-pressed',String(option.dataset.face===choice));
+   d.querySelector('[data-face-send]').disabled=false;return;
+  }
+  if(!b.hasAttribute('data-face-send')||!choice||busy)return;
+  sending=true;busy=true;epoch++;b.disabled=true;
+  try{await mutate({action:'reaction',code:choice,toNote,day:currentDaily.day});d.close();render();toast('Reação enviada ♥')}
+  catch(e){d.querySelector('.face-feedback').textContent=e.message;sending=false;b.disabled=false}
+  finally{busy=false}
+ });
+}
+function reactionsDesk(){
+ const sent=currentDaily.myReaction,got=currentDaily.theirReaction;
+ return `<section class="card stack reactions-desk"><div><div class="eyebrow">Carinho de um toque</div><h2>Reação com seu rosto</h2></div><p>Escolha uma expressão do seu personagem e mande pra ${esc(other.name)}.</p><div class="inbox-actions"><button type="button" data-act="face-picker">Escolher minha reação</button>${validReaction(got?.code)?'<button type="button" class="secondary" data-act="inbox-reaction">Ver reação recebida</button>':''}</div>${validReaction(sent?.code)?`<small>Você mandou: ${esc(faceReactions[sent.code].label)}</small>`:''}</section>`;
+}
 function moodPicker(){return `<div class="mood-picker"><h3 id="mood-question">Como você tá hoje?</h3><small>Escolha até dois. Seu humor aparece pro outro quando você salvar.</small><div class="picked" aria-live="polite">${draftMoods.length?esc(moodsLabel(draftMoods)):'Nenhum humor escolhido'}</div>${moodGroups.map(([group,opts])=>`<details class="mood-group" ${openMoodGroups.has(group)?'open':''}><summary>${group}</summary><div class="mood-options">${opts.map(([id,label,emoji])=>`<button type="button" class="secondary mood-option" data-mood="${id}" aria-pressed="${draftMoods.includes(id)}">${emoji} ${label}</button>`).join('')}</div></details>`).join('')}</div>`}
 function openAvatar(button){
  if(document.querySelector('.avatar-dialog'))return;
  const isMine=button.dataset.person===user.uid, person=isMine?user:other, ids=isMine?myMood:theirMood;
  const d=document.createElement('dialog');d.className='mood-dialog avatar-dialog';d.setAttribute('aria-labelledby','avatar-title');
  const look=button.dataset.look;let active=ids[0], suggestions=isMine?[]:careGroups(ids,mine>=60&&theirs>=60);
- d.innerHTML=`<div class="avatar-detail"><div class="avatar-detail-top"><div><div class="eyebrow">Humor de hoje</div><h2 id="avatar-title">${esc(person.name)}${isMine?' · Você':''}</h2></div><form method="dialog"><button class="secondary avatar-close" autofocus aria-label="Fechar">×</button></form></div><div class="avatar-detail-grid"><div class="avatar-close-stage">${avatarArt(person,'face',active,look)}</div><div class="avatar-detail-copy"><p id="avatar-current" aria-live="polite">${active?esc(moodsLabel([active])):'Ainda não fez check-in hoje'}</p>${ids.length>1?`<div class="avatar-switch" role="group" aria-label="Alternar reação">${ids.map(id=>`<button type="button" class="secondary mood-option" data-show-expression="${id}" aria-pressed="${id===active}">${esc(moodsLabel([id]))}</button>`).join('')}</div>`:''}${suggestions.length?`<h3>Fazer um carinho</h3>${suggestions.map(([theme,lines])=>`<section><h3 class="care-theme">${theme}</h3><ul>${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul></section>`).join('')}`:''}${isMine?`<button type="button" data-open-checkin>${ids.length?'Editar meu check-in':'Fazer meu check-in'}</button>`:''}</div></div></div>`;
+ d.innerHTML=`<div class="avatar-detail"><div class="avatar-detail-top"><div><div class="eyebrow">Humor de hoje</div><h2 id="avatar-title">${esc(person.name)}${isMine?' · Você':''}</h2></div><form method="dialog"><button class="secondary avatar-close" autofocus aria-label="Fechar">×</button></form></div><div class="avatar-detail-grid"><div class="avatar-close-stage">${avatarArt(person,'face',active,look)}</div><div class="avatar-detail-copy"><p id="avatar-current" aria-live="polite">${active?esc(moodsLabel([active])):'Ainda não fez check-in hoje'}</p>${ids.length>1?`<div class="avatar-switch" role="group" aria-label="Alternar reação">${ids.map(id=>`<button type="button" class="secondary mood-option" data-show-expression="${id}" aria-pressed="${id===active}">${esc(moodsLabel([id]))}</button>`).join('')}</div>`:''}${suggestions.length?`<h3>Fazer um carinho</h3>${suggestions.map(([theme,lines])=>`<section><h3 class="care-theme">${theme}</h3><ul>${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul></section>`).join('')}`:''}${isMine?`<button type="button" data-open-checkin>${ids.length?'Editar meu check-in':'Fazer meu check-in'}</button>`:'<button type="button" data-avatar-reaction>Mandar uma reação</button>'}</div></div></div>`;
  d.addEventListener('click',e=>{
   const target=e.target.closest('button');if(!target)return;
   const id=target.dataset.showExpression;
@@ -40,7 +114,7 @@ function openAvatar(button){
    d.querySelectorAll('[data-show-expression]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.showExpression===active)));
    d.querySelector('#avatar-current').textContent=moodsLabel([active]);
    d.querySelector('.avatar-close-stage').innerHTML=avatarArt(person,'face',active,look);
-  }else if(target.hasAttribute('data-open-checkin')){
+  }else if(target.hasAttribute('data-avatar-reaction')){d.close();reactionPicker('',button)}else if(target.hasAttribute('data-open-checkin')){
    d.close();tab='desire';render();
    const h=app.querySelector('#mood-question');h?.setAttribute('tabindex','-1');h?.focus();
   }
@@ -100,10 +174,10 @@ function showMomentAlert(){
 function home(){
  const s=stats(), w=weeklySummary(momentSet,today()), count=w.count+' '+(w.count===1?'dia registrado':'dias registrados');
  const range=[w.start,w.end].map(d=>dateObj(d).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})).join(' a ');
- return `<div class="dashboard"><div class="dashboard-couple">${moodPair()}${sceneOfUs()}</div><section class="card hero week" data-band="${w.band}"><div class="eyebrow">Termômetro da semana</div><div class="week-content">${weeklyDial(w,count)}<div class="week-copy"><h2>${warmth(w.count).name}</h2><p>${range} · domingo a sábado</p><strong>${count}</strong><small>Conta os dias registrados, não mede o amor.</small></div></div></section><section class="dashboard-calendar"><div class="stats"><div class="stat"><b>${s.current}</b><small>Dias neste mês</small></div><div class="stat"><b>${s.ago===null?'—':s.ago+'d'}</b><small>Desde o último</small></div><div class="stat"><b>${s.record}</b><small>Recorde mensal</small></div></div><div class="card stack"><h2>Hoje, nosso momento</h2><p>${momentSet.has(today())?'Dia registrado com carinho.':'Quer registrar um momento de hoje?'}</p><button data-act="today">${momentSet.has(today())?'✓ Ver registro':'♥ Registrar no calendário'}</button></div></section><section class="card stack dashboard-sintonia"><div class="row"><h2>Sintonia de hoje</h2><span class="pill">${mine===null||!myMood.length?'Pendente':theirs===null?'Aguardando':'Registrada'}</span></div><p>${mine===null||!myMood.length?'Como você está se sentindo hoje?':theirs===null?'Seu check-in está salvo.':'Vocês dois responderam!'}</p><button class="secondary" data-tab="desire">${mine===null||!myMood.length?'Fazer check-in':'Ver check-in'}</button>${reminders&&s.ago!==null&&s.ago>=5?'<div class="notice">📋 O departamento do amor sugere uma reunião de chamego — somente se os dois quiserem.</div>':''}</section><div class="dashboard-daily">${renderDaily(currentDaily)}</div><div class="dashboard-question">${dailyQuestion()}</div></div>`
+ return `${inbox()}<div class="dashboard"><div class="dashboard-couple">${cardOfDay()}</div><section class="card hero week" data-band="${w.band}"><div class="eyebrow">Termômetro da semana</div><div class="week-content">${weeklyDial(w,count)}<div class="week-copy"><h2>${warmth(w.count).name}</h2><p>${range} · domingo a sábado</p><strong>${count}</strong><small>Conta os dias registrados, não mede o amor.</small></div></div></section><section class="dashboard-calendar"><div class="stats"><div class="stat"><b>${s.current}</b><small>Dias neste mês</small></div><div class="stat"><b>${s.ago===null?'—':s.ago+'d'}</b><small>Desde o último</small></div><div class="stat"><b>${s.record}</b><small>Recorde mensal</small></div></div><div class="card stack"><h2>Hoje, nosso momento</h2><p>${momentSet.has(today())?'Dia registrado com carinho.':'Quer registrar um momento de hoje?'}</p><button data-act="today">${momentSet.has(today())?'✓ Ver registro':'♥ Registrar no calendário'}</button></div></section><section class="card stack dashboard-sintonia"><div class="row"><h2>Sintonia de hoje</h2><span class="pill">${mine===null||!myMood.length?'Pendente':theirs===null?'Aguardando':'Registrada'}</span></div><p>${mine===null||!myMood.length?'Como você está se sentindo hoje?':theirs===null?'Seu check-in está salvo.':'Vocês dois responderam!'}</p><button class="secondary" data-tab="desire">${mine===null||!myMood.length?'Fazer check-in':'Ver check-in'}</button>${reminders&&s.ago!==null&&s.ago>=5?'<div class="notice">📋 O departamento do amor sugere uma reunião de chamego — somente se os dois quiserem.</div>':''}</section><div class="dashboard-daily">${renderDaily(currentDaily)}</div><div class="dashboard-question">${dailyQuestion()}</div></div>`
 }
 function calendar(){const y=month.getFullYear(),m=month.getMonth(),first=new Date(y,m,1).getDay(),n=new Date(y,m+1,0).getDate();let cells=['D','S','T','Q','Q','S','S'].map(d=>`<div class="weekday">${d}</div>`).join('')+'<div></div>'.repeat(first);for(let d=1;d<=n;d++){let k=dateKey(new Date(y,m,d));cells+=`<button class="day ${momentSet.has(k)?'marked':''} ${k===selected?'selected':''} ${k===today()?'today':''}" data-day="${k}" ${k>today()?'disabled':''}>${d}${momentSet.has(k)?'<span>♥</span>':''}</button>`}return `<section class="card"><div class="row"><button class="secondary" data-act="prev" aria-label="Mês anterior">‹</button><h2>${month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})}</h2><button class="secondary" data-act="next" aria-label="Próximo mês" ${dateKey(month).slice(0,7)>=today().slice(0,7)?'disabled':''}>›</button></div><div class="calendar">${cells}</div><small>♥ Dia com momento registrado · Um registro por dia</small></section><section class="card stack"><h2>${nice(selected)}</h2><p>${momentSet.has(selected)?'Momento registrado por vocês.':'Nenhum registro neste dia.'}</p><button data-act="toggle" ${selected>today()?'disabled':''}>${momentSet.has(selected)?'Remover registro':'♥ Registrar momento'}</button></section><div data-cycle-root>${renderCycle(user.uid,today())}</div>`}
-function desire(){const both=mine!==null&&theirs!==null,match=both&&mine>=60&&theirs>=60;return `${moodPair('sintonia')}${sceneOfUs('sintonia')}<section class="card stack"><div class="eyebrow">Check-in de hoje</div><h2>${match?'Deu match! ❤️‍🔥':both?'Cada um no seu ritmo':'Como está o clima?'}</h2><p>${match?'Existe interesse mútuo. O convite continua opcional.':both?'A sintonia também é respeitar o momento de cada um.':'A resposta do outro aparece somente após você registrar a sua.'}</p></section><section class="card stack">${moodPicker()}<div class="row"><h2>Minha vontade</h2><b id="draft-label">${draft}% ${mood(draft)}</b></div><input id="desire-range" aria-label="Nível de vontade" type="range" min="0" max="100" step="10" value="${draft}"><div class="row"><small>Hoje não</small><small>Muita vontade</small></div><button data-act="save-desire" ${draftMoods.length?'':'disabled'}>${mine===null||!myMood.length?'Salvar check-in':'Atualizar check-in'}</button>${mine!==null||myMood.length?'<button class="secondary" data-act="delete-desire">Retirar meu check-in</button>':''}</section><section class="card stack"><div class="row"><h2>${esc(other.name)}</h2><span class="pill">${both?theirs+'% '+mood(theirs):'🔒 Oculto'}</span></div><small>${both?'Resposta compartilhada hoje.':'Aparece quando ambos registrarem. Você pode retirar sua resposta.'}</small></section><section class="card stack"><h2>Convite carinhoso</h2><select id="phrase">${inviteGroups.map(([theme,choices])=>`<optgroup label="${theme}">${choices.map(i=>`<option value="${i}">${esc(invitations[user.uid][i])}</option>`).join('')}</optgroup>`).join('')}</select><button data-act="invite">Enviar convite</button>${invites.slice(0,12).map(i=>`<div class="invite"><div class="row"><b>${i.from===user.uid?'Você':esc(other.name)}</b><span class="pill">${({pending:'Pendente',accepted:'Aceito',declined:'Recusado',cancelled:'Cancelado'})[i.status]}</span></div><p>${esc(i.text)}</p>${i.status==='pending'?i.to===user.uid?`<div class="buttons"><button data-response="accepted" data-id="${esc(i.id)}">Aceitar</button><button class="secondary" data-response="declined" data-id="${esc(i.id)}">Hoje não</button></div>`:`<button class="secondary" data-response="cancelled" data-id="${esc(i.id)}">Cancelar convite</button>`:''}</div>`).join('')}</section>`}
+function desire(){const both=mine!==null&&theirs!==null,match=both&&mine>=60&&theirs>=60;return `${moodPair('sintonia')}${sceneOfUs('sintonia')}${reactionsDesk()}<section class="card stack"><div class="eyebrow">Check-in de hoje</div><h2>${match?'Deu match! ❤️‍🔥':both?'Cada um no seu ritmo':'Como está o clima?'}</h2><p>${match?'Existe interesse mútuo. O convite continua opcional.':both?'A sintonia também é respeitar o momento de cada um.':'A resposta do outro aparece somente após você registrar a sua.'}</p></section><section class="card stack">${moodPicker()}<div class="row"><h2>Minha vontade</h2><b id="draft-label">${draft}% ${mood(draft)}</b></div><input id="desire-range" aria-label="Nível de vontade" type="range" min="0" max="100" step="10" value="${draft}"><div class="row"><small>Hoje não</small><small>Muita vontade</small></div><button data-act="save-desire" ${draftMoods.length?'':'disabled'}>${mine===null||!myMood.length?'Salvar check-in':'Atualizar check-in'}</button>${mine!==null||myMood.length?'<button class="secondary" data-act="delete-desire">Retirar meu check-in</button>':''}</section><section class="card stack"><div class="row"><h2>${esc(other.name)}</h2><span class="pill">${both?theirs+'% '+mood(theirs):'🔒 Oculto'}</span></div><small>${both?'Resposta compartilhada hoje.':'Aparece quando ambos registrarem. Você pode retirar sua resposta.'}</small></section><section class="card stack"><h2>Convite carinhoso</h2><select id="phrase">${inviteGroups.map(([theme,choices])=>`<optgroup label="${theme}">${choices.map(i=>`<option value="${i}">${esc(invitations[user.uid][i])}</option>`).join('')}</optgroup>`).join('')}</select><button data-act="invite">Enviar convite</button>${invites.slice(0,12).map(i=>`<div class="invite"><div class="row"><b>${i.from===user.uid?'Você':esc(other.name)}</b><span class="pill">${({pending:'Pendente',accepted:'Aceito',declined:'Recusado',cancelled:'Cancelado'})[i.status]}</span></div><p>${esc(i.text)}</p>${i.status==='pending'?i.to===user.uid?`<div class="buttons"><button data-response="accepted" data-id="${esc(i.id)}">Aceitar</button><button class="secondary" data-response="declined" data-id="${esc(i.id)}">Hoje não</button></div>`:`<button class="secondary" data-response="cancelled" data-id="${esc(i.id)}">Cancelar convite</button>`:''}</div>`).join('')}</section>`}
 function report(){const s=stats(),months=Array.from({length:6},(_,i)=>{let d=new Date(new Date().getFullYear(),new Date().getMonth()-5+i,1);return [d.toLocaleDateString('pt-BR',{month:'short'}),s.counts[dateKey(d).slice(0,7)]||0]});return `<section class="card"><h2>Histórico de momentos</h2><p>Últimos seis meses · dias registrados</p>${months.map(([m,n])=>`<div class="barrow"><span>${m}</span><div class="bar"><i style="width:${100*n/Math.max(1,...months.map(x=>x[1]))}%"></i></div><b>${n}</b></div>`).join('')}<div class="stats"><div class="stat"><b>${s.total}</b><small>Total de dias</small></div><div class="stat"><b>${s.recent}</b><small>Últimos 30 dias</small></div><div class="stat"><b>${s.record}</b><small>Recorde mensal</small></div></div></section><section class="card stack"><h2>Conquistas</h2>${[[1,'💗 Primeiro capítulo'],[5,'✨ Cinco memórias'],[30,'🏆 Trinta dias registrados']].map(([n,t])=>`<div class="row"><span>${t}</span><span class="pill">${s.total>=n?'Conquistada':'Ainda não'}</span></div>`).join('')}</section><section class="card stack"><h2>Preferências</h2><p>Lembretes de humor dentro do aplicativo. Ative apenas se gostar da brincadeira.</p><button class="secondary" data-act="reminders">${reminders?'Desativar':'Ativar'} lembretes divertidos</button><small>O termômetro mostra os dias registrados de domingo a sábado. Ele reinicia a cada domingo sem apagar o histórico.</small><button class="secondary" data-act="logout">Trocar perfil</button></section>`}
 function render(){if(!user)return;const cycleWasOpen=!!app.querySelector('[data-cycle][open]');
  const open=app.querySelectorAll('.mood-group');if(open.length){openMoodGroups.clear();for(const node of open)if(node.open)openMoodGroups.add(node.querySelector('summary').textContent)}
@@ -115,7 +189,14 @@ function render(){if(!user)return;const cycleWasOpen=!!app.querySelector('[data-
 }
 async function refresh(){if(!user||busy||refreshing||document.hidden||document.querySelector('dialog[open]')||app.contains(document.activeElement)&&['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||tab==='desire'&&(edited||app.contains(document.activeElement)&&['INPUT','SELECT','SUMMARY'].includes(document.activeElement.tagName)))return;refreshing=true;const e=epoch;try{const data=await request();if(e===epoch&&!busy&&user&&applyState(data))render();}catch(err){if(e===epoch&&!busy&&err.status===401){epoch++;gate('Selecione seu perfil novamente.');}}finally{refreshing=false;}}
 async function mutate(body){const data=await request(body);applyState(data,true);}
-app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.closest('[data-cycle],.daily-grid,.daily-question')||!user||busy)return;if(b.dataset.mood){
+app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!user||busy)return;
+ const ia=b.dataset.act;
+ if(ia==='inbox-note'||ia==='inbox-reaction'){showInbox(ia==='inbox-note'?'note':'reaction',b);return}
+ if(ia==='quick-checkin'){showSintonia();app.querySelector('#mood-question')?.scrollIntoView({block:'center'});return}
+ if(ia==='partner-glance'){previewPartner(b);return}
+ if(ia==='face-picker'){reactionPicker('',b);return}
+ if(b.closest('[data-cycle],.daily-grid,.daily-question'))return;
+ if(b.dataset.mood){
  const picker=b.closest('.mood-picker');openMoodGroups.clear();picker.querySelectorAll('details[open]').forEach(d=>openMoodGroups.add(d.querySelector('summary').textContent));
  const id=b.dataset.mood;
  if(draftMoods.includes(id))draftMoods=draftMoods.filter(m=>m!==id);

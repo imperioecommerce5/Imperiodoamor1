@@ -93,3 +93,21 @@
 .daily-question textarea{width:100%;border-radius:12px;padding:11px;color:var(--white);background:#1d1523;border:1px solid var(--line);font:inherit;resize:vertical}
 .care-theme{font-size:13px;color:var(--pink);margin-top:6px}
 @media(min-width:1000px){.dashboard .dashboard-couple{grid-column:1;grid-row:1/span 3}.dashboard .dashboard-couple .moods-board{grid-column:auto;grid-row:auto}}
+
+/* V8: Início como resumo; Sintonia como espaço de interação. */
+.inbox-now{border-color:#ff9dc45d;background:radial-gradient(ellipse at right top,#6d2a50a0,transparent 76%),var(--card)}
+.inbox-now h2,.day-card h2{margin-top:4px}.inbox-actions{display:flex;flex-wrap:wrap;gap:8px}.inbox-actions button{min-height:44px}
+.day-people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.day-person{min-width:0;display:grid;justify-items:center;align-items:center;gap:3px;text-align:center;background:#ffffff08;border:1px solid var(--line);border-radius:16px;padding:8px 5px}
+.day-person>.avatar-art{width:min(100%,121px)}.day-person p{font-size:12px}.day-person button{font-size:12px;padding:5px;min-height:36px}
+.interaction-dialog{width:min(94%,545px);max-height:91dvh;overflow:auto}
+.glance-summary{display:grid;grid-template-columns:minmax(65px,115px) 1fr;gap:14px;align-items:center}.glance-summary strong{color:var(--white)}
+.inbox-message{padding:13px 15px;border-radius:15px;background:#ff85ae19}.inbox-message p{color:var(--white);overflow-wrap:anywhere;white-space:pre-wrap}
+.face-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.face-choice.secondary{display:grid;place-items:center;align-content:center;gap:5px;padding:7px 3px;min-width:0;font-size:12px}
+.face-choice .avatar-art{width:min(100%,70px)}.face-choice[aria-pressed=true]{border-color:var(--pink);background:#ff83aa23}
+.face-choice[aria-pressed=true] .avatar-art{animation:avatar-pop .65s ease both}
+.received-face{width:min(100%,195px);margin:auto;border-radius:24px;overflow:hidden;background:radial-gradient(ellipse,#b44b7570,transparent 65%)}
+.received-face .avatar-art{animation:avatar-pop .7s ease both}.received-label{text-align:center;font-weight:750;color:var(--white)}
+.face-feedback:empty{display:none}.face-feedback{color:#ffc5d8}
+@media(min-width:650px){.day-person{text-align:left;grid-template-columns:minmax(63px,105px) minmax(0,1fr);padding:11px}.face-picker{grid-template-columns:repeat(4,minmax(0,1fr))}}

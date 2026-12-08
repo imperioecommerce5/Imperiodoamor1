@@ -1,4 +1,4 @@
-# Império do Amor V7 — humor de hoje e termômetro semanal
+# Império do Amor V8 — humor de hoje e termômetro semanal
 
 Esta versão mantém a seleção de perfil sem PIN e o banco existente. Não é um aplicativo autenticado: qualquer pessoa com acesso ao endereço pode selecionar qualquer perfil, consultar, alterar e excluir dados. O cookie apenas lembra a seleção. A regra de revelar respostas após ambos registrarem é uma regra de interface, não garantia de sigilo. Use somente com concordância dos dois. Antes de publicar esta versão, prefira um repositório privado e proteja o endereço do aplicativo com controle de acesso para os dois. Não publique os convites íntimos em repositório aberto. Repositório privado e noindex não protegem a hospedagem.
 
@@ -25,3 +25,5 @@ Esta versão mantém a seleção de perfil sem PIN e o banco existente. Não é 
 - V6: roupas alternativas só em Sintonia, termômetro circular de Gelo a Pegando fogo (4+ dias) e seis cenas de confirmação dentro do app. A confirmação só aparece para quem salva um novo registro, sem push; a contagem continua sendo por dia, de domingo a sábado.
 
 - V7: datas do casal, recado diário, 48 perguntas, interações dos dois personagens, convites agrupados e calendário menstrual. O histórico menstrual é local. O resumo é compartilhado por código opcional, criptografado no dispositivo e revogável. Sem contracepção ou previsão confirmada.
+
+- V8: Início virou resumo com avisos de recado/reação novos. Cenas interativas e envio de expressões ficaram em Sintonia. Lido é lembrado por perfil neste navegador. O app mostra a última reação do dia, sem push.

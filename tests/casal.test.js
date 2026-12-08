@@ -4,7 +4,7 @@ process.env.STORAGE_REST_API_URL='https://mock.invalid';process.env.STORAGE_REST
 const {default:handler}=await import('../api/casal.js');
 const hashes=new Map(),rates=new Map();
 const H=k=>{if(!hashes.has(k))hashes.set(k,new Map());return hashes.get(k)};
-globalThis.fetch=async(_url,opts)=>{const [cmd,k,...a]=JSON.parse(opts.body);let result;switch(cmd){case 'HGETALL':result=[...H(k)].flat();break;case 'HSET':for(let i=0;i<a.length;i+=2)H(k).set(a[i],a[i+1]);result=a.length/2;break;case 'HDEL':result=a.reduce((n,f)=>n+Number(H(k).delete(f)),0);break;case 'DEL':result=+rates.delete(k);break;case 'EVAL':{const [_,key,...args]=a;if(k.includes('INCR')){result=(rates.get(key)||0)+1;rates.set(key,result)}else if(k.includes('HGETALL')){const [who,field,value]=args;result=0;if(![...H(key)].some(([f,v])=>f.startsWith('i:')&&JSON.parse(v).from===who&&JSON.parse(v).status==='pending')){H(key).set(field,value);result=1}}else{const [field,who,status]=args;const v=JSON.parse(H(key).get(field)||'null');result=0;if(v?.status==='pending'&&(status==='cancelled'?v.from===who:v.to===who)){v.status=status;H(key).set(field,JSON.stringify(v));result=1}}break}default:throw Error(cmd)}return {ok:true,json:async()=>({result})}};
+globalThis.fetch=async(_url,opts)=>{const [cmd,k,...a]=JSON.parse(opts.body);let result;switch(cmd){case 'HGET':result=H(k).get(a[0])??null;break;case 'HGETALL':result=[...H(k)].flat();break;case 'HSET':for(let i=0;i<a.length;i+=2)H(k).set(a[i],a[i+1]);result=a.length/2;break;case 'HDEL':result=a.reduce((n,f)=>n+Number(H(k).delete(f)),0);break;case 'DEL':result=+rates.delete(k);break;case 'EVAL':{const [_,key,...args]=a;if(k.includes('INCR')){result=(rates.get(key)||0)+1;rates.set(key,result)}else if(k.includes('HGETALL')){const [who,field,value]=args;result=0;if(![...H(key)].some(([f,v])=>f.startsWith('i:')&&JSON.parse(v).from===who&&JSON.parse(v).status==='pending')){H(key).set(field,value);result=1}}else{const [field,who,status]=args;const v=JSON.parse(H(key).get(field)||'null');result=0;if(v?.status==='pending'&&(status==='cancelled'?v.from===who:v.to===who)){v.status=status;H(key).set(field,JSON.stringify(v));result=1}}break}default:throw Error(cmd)}return {ok:true,json:async()=>({result})}};
 async function call(body,session='',method=body?'POST':'GET',csrf=true){let status,output;const headers={};const req={method,body,headers:{cookie:session,'content-type':'application/json','x-imperio-request':csrf?'1':''}};const res={setHeader:(k,v)=>headers[k]=v,status(n){status=n;return this},json(v){output=v;return this}};await handler(req,res);return {status,body:output,cookie:headers['Set-Cookie']?.split(';')[0],headers};}
 test('seleção sem senha, sincronização e regras de interface',async()=>{
  assert.equal((await call()).status,401);
@@ -62,4 +62,19 @@ test('datas, recados e perguntas ficam independentes do check-in',async()=>{
  assert.equal((await call({action:'question',text:'O passeio'},a)).body.theirAnswer,'Café na varanda');
  assert.equal((await call(null,r)).body.theirAnswer,'O passeio');
  assert.equal((await call({action:'note',text:'',day:first.body.day},r)).body.myNote,'');
+});
+
+test('reação de rosto chega só do outro e responde ao recado vigente',async()=>{
+ const r=(await call({action:'login',who:'rhuan'})).cookie,a=(await call({action:'login',who:'anne'})).cookie;
+ const posted=(await call({action:'note',text:'Oi!'},a)).body;
+ assert.ok(posted.myNoteId);
+ assert.equal((await call({action:'reaction',day:posted.day,code:'invalida',toNote:''},r)).status,400);
+ assert.equal((await call({action:'reaction',day:posted.day,code:'love',toNote:'obsoleto'},r)).status,409);
+ const sent=await call({action:'reaction',day:posted.day,code:'love',toNote:posted.myNoteId},r);
+ assert.equal(sent.status,200);assert.equal(sent.body.myReaction.code,'love');
+ assert.equal(sent.body.theirReaction,null);
+ const received=(await call(null,a)).body;
+ assert.equal(received.theirReaction.code,'love');
+ assert.equal(received.theirReaction.toNote,posted.myNoteId);
+ assert.equal(received.myReaction,null);
 });

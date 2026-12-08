@@ -70,7 +70,7 @@ export function renderDaily({user,day,dates={},myNote='',theirNote=''}={}){
  </section>
  <section class="card stack daily-note" aria-labelledby="daily-note-title">
   <div><div class="eyebrow">Um detalhe do dia</div><h2 id="daily-note-title">Recado de hoje</h2></div>
-  ${theirNote?`<div class="daily-incoming"><strong>${partner}</strong><p>${esc(theirNote)}</p></div>`:`<p>${partner} ainda não deixou um recado hoje.</p>`}
+  ${theirNote?`<div class="daily-incoming"><strong>${partner}</strong><p>${esc(theirNote)}</p><button type="button" class="link" data-act="inbox-note">Ler e reagir</button></div>`:`<p>${partner} ainda não deixou um recado hoje.</p>`}
   <details class="daily-details"><summary>${myNote?'Editar meu recado':'Deixar um recado'}</summary>
    <form data-daily-form="note" data-day="${day}" class="daily-form" autocomplete="off">
     <label>Seu recado pra ${partner}<textarea name="text" maxlength="${NOTE_LIMIT}" rows="3" placeholder="Escreve um bom dia ou algo leve…">${esc(myNote)}</textarea></label>

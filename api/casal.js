@@ -1,3 +1,4 @@
+import { validReaction } from '../public/reactions.js';
 import { randomUUID } from 'node:crypto';
 const people={rhuan:'Rhuan',anne:'Anne'};
 import { validMoods, validInvite } from '../public/checkin.js';
@@ -30,9 +31,13 @@ async function state(cfg,who){
  const myMood=parse(entries['h:'+who]),theirMood=parse(entries['h:'+other(who)]);
  const readDaily=key=>{const item=parse(entries[key]);return item?.day===day&&typeof item.text==='string'?item.text:''};
  const myNote=readDaily('note:'+who),theirNote=readDaily('note:'+other(who)),myAnswer=readDaily('qa:'+who),otherAnswer=readDaily('qa:'+other(who));
+ const noteId=(item)=>item?.day===day&&typeof item.text==='string'&&item.text?(typeof item.id==='string'?item.id:day+'-legacy'):'';
+ const myNoteId=noteId(parse(entries['note:'+who])),theirNoteId=noteId(parse(entries['note:'+other(who)]));
+ const readReaction=field=>{const r=parse(entries[field]);return r?.day===day&&validReaction(r.code)&&typeof r.id==='string'?{id:r.id,code:r.code,toNote:r.toNote||''}:null};
+ const myReaction=readReaction('rx:'+who),theirReaction=readReaction('rx:'+other(who));
  const dates={birthdays:{rhuan:entries['birthday:rhuan']||'',anne:entries['birthday:anne']||''},wedding:entries.wedding||'',monthly:entries.monthly==='1'};
  const todayMood=m=>m?.day===day&&validMoods(m.ids)?m.ids:[];
- return {user:{uid:who,name:people[who]},day,dates,myNote,theirNote,myAnswer,theirAnswer:myAnswer?otherAnswer:'',moments:Object.keys(entries).filter(k=>k.startsWith('m:')).map(k=>k.slice(2)).sort(),mine,myMood:todayMood(myMood),theirMood:todayMood(theirMood),theirs:mine!==null&&their?.day===day?their.level:null,invites:Object.entries(entries).filter(([k])=>k.startsWith('i:')).map(([,v])=>parse(v)).filter(Boolean).sort((a,b)=>b.createdAt-a.createdAt),reminders:entries['r:'+who]==='1'};
+ return {user:{uid:who,name:people[who]},day,dates,myNote,theirNote,myNoteId,theirNoteId,myReaction,theirReaction,myAnswer,theirAnswer:myAnswer?otherAnswer:'',moments:Object.keys(entries).filter(k=>k.startsWith('m:')).map(k=>k.slice(2)).sort(),mine,myMood:todayMood(myMood),theirMood:todayMood(theirMood),theirs:mine!==null&&their?.day===day?their.level:null,invites:Object.entries(entries).filter(([k])=>k.startsWith('i:')).map(([,v])=>parse(v)).filter(Boolean).sort((a,b)=>b.createdAt-a.createdAt),reminders:entries['r:'+who]==='1'};
 }
 const inviteScript=`local values=redis.call('HGETALL',KEYS[1]); for i=1,#values,2 do if string.sub(values[i],1,2)=='i:' then local v=cjson.decode(values[i+1]); if v.from==ARGV[1] and v.status=='pending' then return 0 end end end; redis.call('HSET',KEYS[1],ARGV[2],ARGV[3]); return 1`;
 const replyScript=`local raw=redis.call('HGET',KEYS[1],ARGV[1]); if not raw then return 0 end; local v=cjson.decode(raw); if v.status~='pending' then return 0 end; if (ARGV[3]=='cancelled' and v.from~=ARGV[2]) or (ARGV[3]~='cancelled' and v.to~=ARGV[2]) then return 0 end; v.status=ARGV[3]; redis.call('HSET',KEYS[1],ARGV[1],cjson.encode(v)); return 1`;
@@ -62,7 +67,19 @@ export default async function handler(req,res){
      if(typeof body.text!=='string'||body.text.trim().length>limit)throw fail(400,'Texto muito longo.');
      if(body.day!==undefined&&body.day!==day)throw fail(409,'Virou o dia. Abra a tela novamente e tente outra vez.');
      const text=body.text.trim();
-     if(text)await redis(cfg,'HSET',key,field,JSON.stringify({day,text}));else await redis(cfg,'HDEL',key,field);
+     if(text)await redis(cfg,'HSET',key,field,JSON.stringify({day,text,id:randomUUID()}));else await redis(cfg,'HDEL',key,field);
+     break;
+    }
+    case 'reaction':{
+     const day=dayNow();
+     if(!validReaction(body.code)||typeof body.toNote!=='string'||body.toNote.length>45)throw fail(400,'Escolha uma reação válida.');
+     if(body.day!==day)throw fail(409,'Virou o dia. Atualize antes de reagir.');
+     const toNote=body.toNote;
+     if(toNote){
+      const note=parse(await redis(cfg,'HGET',key,'note:'+other(who)));
+      if(note?.day!==day||!note.text||(note.id||day+'-legacy')!==toNote)throw fail(409,'O recado mudou. Abra de novo para responder.');
+     }
+     await redis(cfg,'HSET',key,'rx:'+who,JSON.stringify({day,code:body.code,id:randomUUID(),toNote}));
      break;
     }
     case 'moment': if(!validDay(body.day)||typeof body.present!=='boolean')throw fail(400,'Data inválida.');if(body.present)await redis(cfg,'HSET',key,'m:'+body.day,'1');else await redis(cfg,'HDEL',key,'m:'+body.day);break;
