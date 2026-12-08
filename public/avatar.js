@@ -11,10 +11,10 @@ export const reactions = {
 };
 
 const expressions={
- feliz:'smile',animado:'celebrate',empolgado:'celebrate',orgulhoso:'celebrate',grato:'affection',
- tranquilo:'serene',aliviado:'serene',descansado:'serene','em-paz':'serene',
- cansado:'tired',exausto:'tired',estressado:'tense',sobrecarregado:'worried',irritado:'tense',
- triste:'sad',ansioso:'worried',preocupado:'worried',carente:'affection',saudade:'affection',espaco:'serene'
+ feliz:'smile',animado:'celebrate',empolgado:'celebrate',orgulhoso:'affection',grato:'affection',
+ tranquilo:'serene',aliviado:'neutral',descansado:'neutral','em-paz':'serene',
+ cansado:'sad',exausto:'tired',estressado:'tense',sobrecarregado:'worried',irritado:'tense',
+ triste:'sad',ansioso:'worried',preocupado:'worried',carente:'sad',saudade:'affection',espaco:'neutral'
 };
 export function avatarReaction(mood){
  const key=Object.hasOwn(expressions,mood)?expressions[mood]:'neutral';

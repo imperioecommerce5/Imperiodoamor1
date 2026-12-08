@@ -81,3 +81,14 @@ button.secondary:hover{background:#ffb5cd17}
  .romance-gate .error:not(:empty){grid-column:2;grid-row:4}
 }
 .scene-caption{display:flex;gap:9px;align-items:center;justify-content:space-between}.scene-caption button{flex:none;min-height:44px;padding:7px 9px;font-size:12px}
+
+/* Face motion is drawn within a still portrait. No whole-avatar shake. */
+.portrait-block{display:grid;justify-items:center;gap:9px;width:100%;min-width:0}
+.portrait-replay{font-size:12px;min-height:42px}
+.animated-portrait{display:block;position:relative;width:100%;aspect-ratio:1}
+.animated-portrait .avatar-art{animation:none!important}
+.animated-portrait canvas{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.face-rendered .avatar-art{visibility:hidden}
+[data-mood-care]:empty{display:none}
+.face-choice .animated-portrait{width:min(100%,70px)}.face-choice .animated-portrait .avatar-art{width:100%}
+.sintonia-layout .mood-stage .avatar-art{animation:none}

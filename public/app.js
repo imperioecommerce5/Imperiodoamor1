@@ -1,3 +1,4 @@
+import { faceMarkup, playFace } from './face-motion.js';
 import { reactions as faceReactions, validReaction, unreadFlags } from './reactions.js';
 import { renderDaily, mountDaily } from './daily.js';
 import { renderCycle, mountCycle } from './cycle.js';
@@ -25,7 +26,7 @@ function moodCard(person,ids,isMine,look){
  const pose=avatarReaction(ids[0]), text=moodsLabel(ids);
  return `<button type="button" class="mood-person avatar-card" data-act="avatar-detail" data-person="${person.uid}" data-look="${look}" data-moodpose="${pose.key}" data-motion="${pose.motion}" aria-haspopup="dialog"><span class="mood-stage">${avatarArt(person,look==='sintonia'?'face':'body',ids[0],look)}</span><strong>${esc(person.name)}${isMine?' <small>· Você</small>':''}</strong><span class="mood-chip">${esc(text)} <span aria-hidden="true">›</span></span></button>`;
 }
-function moodPair(look='home'){return `<section class="card stack moods-board"><div><div class="eyebrow">Check-in do casal</div><h2>Expressões e gestos</h2><p class="avatar-hint">Toque num rosto pra ver a expressão e ideias de carinho.</p></div><div class="mood-pair">${moodCard(user,myMood,true,look)}${moodCard(other,theirMood,false,look)}</div></section>`}
+function moodPair(look='home'){return `<section class="card stack moods-board"><div><div class="eyebrow">Check-in do casal</div><h2>Humor de hoje</h2><p class="avatar-hint">Toque no personagem pra ver o humor que ele registrou e a expressão animada.</p></div><div class="mood-pair">${moodCard(user,myMood,true,look)}${moodCard(other,theirMood,false,look)}</div></section>`}
 function inboxSeen(){
  const key='imperio-inbox:'+user.uid;
  try{const seen=JSON.parse(localStorage.getItem(key)||'{}');return seen&&typeof seen==='object'?{...seen,...localSeen[user.uid]}:localSeen[user.uid]||{}}catch{return localSeen[user.uid]||{}}
@@ -66,16 +67,7 @@ function createDialog(title,body,origin){
  d.innerHTML=`<div class="stack"><div class="avatar-detail-top"><h2 id="interaction-title">${esc(title)}</h2><form method="dialog"><button class="secondary avatar-close" autofocus aria-label="Fechar">×</button></form></div>${body}</div>`;
  document.body.append(d);d.addEventListener('close',()=>{d.remove();if(origin?.isConnected)origin.focus()},{once:true});d.showModal();return d;
 }
-function previewPartner(button){
- const hasNote=Boolean(currentDaily.theirNote),hasReaction=validReaction(currentDaily.theirReaction?.code);
- const body=`<div class="glance-summary">${avatarArt(other,'body',theirMood[0])}<p><strong>Humor de hoje</strong><br>${esc(moodsLabel(theirMood))}</p></div><div class="inbox-actions">${hasNote?'<button type="button" data-jump="note">Ler recado</button>':''}${hasReaction?'<button type="button" class="secondary" data-jump="reaction">Ver reação</button>':''}<button type="button" class="secondary" data-jump="sintonia">Ir pra Sintonia</button></div>`;
- const d=createDialog('Hoje, '+other.name,body,button);if(!d)return;
- d.addEventListener('click',e=>{
-  const to=e.target.closest('[data-jump]')?.dataset.jump;if(!to)return;d.close();
-  if(to==='sintonia'){showSintonia();return}
-  showInbox(to,button);
- });
-}
+function previewPartner(button){openAvatar(button,{partnerFromHome:true});}
 function showSintonia(checkin=false){
  navigate('desire',checkin?'#checkin-sheet':null);
 }
@@ -89,12 +81,13 @@ function showInbox(kind,button){
  const label=isNote?'Recado de ':'Reação de ';
  const body=isNote
   ?`<div class="inbox-message"><p>${esc(currentDaily.theirNote)}</p></div><button type="button" data-reply-note>Reagir com meu personagem</button>`
-  :`<div class="received-face">${avatarArt(other,'face',rec.mood)}</div><p class="received-label">${esc(rec.label)}${item.toNote&&item.toNote===currentDaily.myNoteId?' · No seu recado':''}</p><button type="button" data-reply-note>Mandar uma reação de volta</button>`;
+  :`<div class="received-face">${faceMarkup(other.uid,'reaction:'+item.code,tab==='desire'?'sintonia':'home')}</div><p class="received-label">${esc(rec.label)}${item.toNote&&item.toNote===currentDaily.myNoteId?' · No seu recado':''}</p><button type="button" data-reply-note>Mandar uma reação de volta</button>`;
  const d=createDialog(label+other.name,body,app.querySelector('nav [data-tab="home"]')||button);
+ if(!isNote)playFace(d?.querySelector('[data-face-atlas]'));
  d?.querySelector('[data-reply-note]')?.addEventListener('click',()=>{d.close();reactionPicker(isNote?id:'',app.querySelector('[data-act="face-picker"]'))});
 }
 function reactionPicker(toNote='',from){
- const visual=Object.entries(faceReactions).map(([k,r])=>`<button type="button" class="secondary face-choice" aria-pressed="false" data-face="${k}">${avatarArt(user,'face',r.mood)}<span>${esc(r.label)}</span></button>`).join('');
+ const visual=Object.entries(faceReactions).map(([k,r])=>`<button type="button" class="secondary face-choice" aria-pressed="false" data-face="${k}">${faceMarkup(user.uid,'reaction:'+k,tab==='desire'?'sintonia':'home')}<span>${esc(r.label)}</span></button>`).join('');
  const d=createDialog('Como você quer reagir?',`<p>${toNote?'Vai aparecer como reação ao recado.':'O outro vai ver seu rosto reagindo quando abrir o app.'}</p><div class="face-picker" role="group" aria-label="Expressões do meu personagem">${visual}</div><button type="button" data-face-send disabled>Enviar reação</button><p class="face-feedback" role="status"></p>`,from);
  if(!d)return;
  let choice='',sending=false;
@@ -102,6 +95,7 @@ function reactionPicker(toNote='',from){
   const b=e.target.closest('button');if(!b||sending)return;
   if(validReaction(b.dataset.face)){
    choice=b.dataset.face;for(const option of d.querySelectorAll('[data-face]'))option.setAttribute('aria-pressed',String(option.dataset.face===choice));
+   playFace(b.querySelector('[data-face-atlas]'),{manual:true});
    d.querySelector('[data-face-send]').disabled=false;return;
   }
   if(!b.hasAttribute('data-face-send')||!choice||busy)return;
@@ -116,12 +110,20 @@ function reactionsDesk(){
  return `<section class="card stack reactions-desk"><div><div class="eyebrow">Carinho de um toque</div><h2>Reação com seu rosto</h2></div><p>Escolha uma expressão do seu personagem e mande pra ${esc(other.name)}.</p><div class="inbox-actions"><button type="button" data-act="face-picker">Escolher minha reação</button>${validReaction(got?.code)?'<button type="button" class="secondary" data-act="inbox-reaction">Ver reação recebida</button>':''}</div>${validReaction(sent?.code)?`<small>Você mandou: ${esc(faceReactions[sent.code].label)}</small>`:''}</section>`;
 }
 function moodPicker(){return `<div class="mood-picker"><h3 id="mood-question">Como você tá hoje?</h3><small>Escolha até dois. Seu humor aparece pro outro quando você salvar.</small><div class="picked" aria-live="polite">${draftMoods.length?esc(moodsLabel(draftMoods)):'Nenhum humor escolhido'}</div>${moodGroups.map(([group,opts])=>`<details class="mood-group" ${openMoodGroups.has(group)?'open':''}><summary>${group}</summary><div class="mood-options">${opts.map(([id,label,emoji])=>`<button type="button" class="secondary mood-option" data-mood="${id}" aria-pressed="${draftMoods.includes(id)}">${emoji} ${label}</button>`).join('')}</div></details>`).join('')}</div>`}
-function openAvatar(button){
+function openAvatar(button,{partnerFromHome=false}={}){
  if(document.querySelector('.avatar-dialog'))return;
- const isMine=button.dataset.person===user.uid, person=isMine?user:other, ids=isMine?myMood:theirMood;
+ const isMine=!partnerFromHome&&button.dataset.person===user.uid, person=isMine?user:other, ids=isMine?myMood:theirMood;
  const d=document.createElement('dialog');d.className='mood-dialog avatar-dialog';d.setAttribute('aria-labelledby','avatar-title');
- const look=button.dataset.look;let active=ids[0], suggestions=isMine?[]:careGroups(ids,mine>=60&&theirs>=60);
- d.innerHTML=`<div class="avatar-detail"><div class="avatar-detail-top"><div><div class="eyebrow">Humor de hoje</div><h2 id="avatar-title">${esc(person.name)}${isMine?' · Você':''}</h2></div><form method="dialog"><button class="secondary avatar-close" autofocus aria-label="Fechar">×</button></form></div><div class="avatar-detail-grid"><div class="avatar-close-stage">${avatarArt(person,'face',active,look)}</div><div class="avatar-detail-copy"><p id="avatar-current" aria-live="polite">${active?esc(moodsLabel([active])):'Ainda não fez check-in hoje'}</p>${ids.length>1?`<div class="avatar-switch" role="group" aria-label="Alternar reação">${ids.map(id=>`<button type="button" class="secondary mood-option" data-show-expression="${id}" aria-pressed="${id===active}">${esc(moodsLabel([id]))}</button>`).join('')}</div>`:''}${suggestions.length?`<h3>Fazer um carinho</h3>${suggestions.map(([theme,lines])=>`<section><h3 class="care-theme">${theme}</h3><ul>${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul></section>`).join('')}`:''}${isMine?`<button type="button" data-open-checkin>${ids.length?'Editar meu check-in':'Fazer meu check-in'}</button>`:'<button type="button" data-avatar-reaction>Mandar uma reação</button>'}</div></div></div>`;
+ const look=partnerFromHome?'home':button.dataset.look;
+ let active=ids[0];
+ const portrait=()=>faceMarkup(person.uid,active,look);
+ const suggestions=()=>{
+  const list=isMine||!active?[]:careGroups(ids.includes('espaco')?['espaco']:[active],mine>=60&&theirs>=60);
+  return list.length?`<h3>Carinhos pra esse humor</h3>${list.map(([theme,lines])=>`<section><h3 class="care-theme">${theme}</h3><ul>${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul></section>`).join('')}`:'';
+ };
+ const partnerActions=partnerFromHome?`${currentDaily.theirNote?'<button type="button" class="secondary" data-jump="note">Ler recado</button>':''}${validReaction(currentDaily.theirReaction?.code)?'<button type="button" class="secondary" data-jump="reaction">Ver reação</button>':''}<button type="button" class="secondary" data-jump="sintonia">Ir pra Sintonia</button>`:'';
+ const startFace=manual=>playFace(d.querySelector('[data-face-atlas]'),{manual});
+ d.innerHTML=`<div class="avatar-detail"><div class="avatar-detail-top"><div><div class="eyebrow">Humor de hoje</div><h2 id="avatar-title">${esc(person.name)}${isMine?' · Você':''}</h2></div><form method="dialog"><button class="secondary avatar-close" autofocus aria-label="Fechar">×</button></form></div><div class="avatar-detail-grid"><div class="portrait-block"><div class="avatar-close-stage">${portrait()}</div>${active?'<button type="button" class="secondary portrait-replay" data-replay-face>↻ Rever expressão</button>':''}</div><div class="avatar-detail-copy"><p id="avatar-current" aria-live="polite">${active?esc(moodsLabel([active])):'Ainda não fez check-in hoje'}</p>${ids.length>1?`<div class="avatar-switch" role="group" aria-label="Escolher qual humor ver">${ids.map(id=>`<button type="button" class="secondary mood-option" data-show-expression="${id}" aria-pressed="${id===active}">${esc(moodsLabel([id]))}</button>`).join('')}</div>`:''}<div data-mood-care>${suggestions()}</div>${isMine?`<button type="button" data-open-checkin>${ids.length?'Editar meu check-in':'Fazer meu check-in'}</button>`:'<button type="button" data-avatar-reaction>Mandar uma reação</button>'}${partnerActions}</div></div></div>`;
  d.addEventListener('click',e=>{
   const target=e.target.closest('button');if(!target)return;
   const id=target.dataset.showExpression;
@@ -129,12 +131,15 @@ function openAvatar(button){
    active=id;
    d.querySelectorAll('[data-show-expression]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.showExpression===active)));
    d.querySelector('#avatar-current').textContent=moodsLabel([active]);
-   d.querySelector('.avatar-close-stage').innerHTML=avatarArt(person,'face',active,look);
-  }else if(target.hasAttribute('data-avatar-reaction')){d.close();reactionPicker('',button)}else if(target.hasAttribute('data-open-checkin')){
+   d.querySelector('.avatar-close-stage').innerHTML=portrait();
+   d.querySelector('[data-mood-care]').innerHTML=suggestions();startFace(false);
+  }else if(target.hasAttribute('data-replay-face')){startFace(true)}
+  else if(target.dataset.jump){d.close();if(target.dataset.jump==='sintonia')showSintonia();else showInbox(target.dataset.jump,button);}
+  else if(target.hasAttribute('data-avatar-reaction')){d.close();reactionPicker('',button)}else if(target.hasAttribute('data-open-checkin')){
    d.close();showSintonia(true);
   }
  });
- document.body.append(d);d.addEventListener('close',()=>{d.remove();if(button.isConnected)button.focus()},{once:true});d.showModal();
+ document.body.append(d);d.addEventListener('close',()=>{d.remove();if(button.isConnected&&!document.querySelector('dialog[open]'))button.focus()},{once:true});d.showModal();if(active)startFace(false);
 }
 const mood=x=>x===null?'—':x<20?'😴':x<40?'🙂':x<60?'💕':x<80?'😏':'❤️‍🔥';
 function toast(s){const el=$('#toast');el.textContent=s;el.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.display='none',3500)}
