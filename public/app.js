@@ -1,3 +1,4 @@
+import {desireStatus,renderDesireMatch} from './desire-match.js';
 import { weeklyBreakdown } from './weekly-breakdown.js';
 import { faceMarkup, playFace } from './face-motion.js';
 import { reactions as faceReactions, validReaction, unreadFlags } from './reactions.js';
@@ -52,12 +53,15 @@ function home(){
   return `<button class="bare-character" type="button" data-act="${mine?'quick-checkin':'partner-glance'}">${avatarArt(p,'body',mood[0])}<strong>${esc(p.name)}${mine?' <small>· Você</small>':''}</strong><span>${mood.length?esc(moodsLabel(mood)):'Sem check-in hoje'}</span></button>`;
  };
  const messages=flags.note||flags.reaction;
+ const matchKind=desireStatus(watchedDay===today()?mine:null,watchedDay===today()?theirs:null).kind;
+ const glance={'waiting-other':'Aguardando o outro check-in',match:'Deu match!',different:'Hoje, ritmos diferentes',quiet:'Hoje, sem match'}[matchKind];
+
  return `<div class="today-page v13-today"><section class="today-front" aria-labelledby="today-title"><div class="today-intro"><div class="eyebrow">${esc(new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'numeric',month:'long'}).format(dateObj(today())))}</div><h2 id="today-title">Hoje</h2></div><div class="bare-pair">${couple.map(person).join('')}</div><div class="daily-ribbon" aria-label="Atalhos de hoje">
  <button type="button" data-act="quick-checkin"><span aria-hidden="true">◇</span>Meu check-in</button>
  <button type="button" data-act="write-note" ${messages?'data-has-new="true"':''}><span aria-hidden="true">✉</span>Deixar recado${messages?'<small>Novo pra você</small>':''}</button>
  <button type="button" data-act="our-scene"><span aria-hidden="true">♡</span>Ver nosso dia</button></div>
  ${messages?`<div class="fresh-note">${flags.note?`<button class="link" data-act="inbox-note">Ler recado de ${esc(other.name)}</button>`:''}${flags.reaction?`<button class="link" data-act="inbox-reaction">Ver reação de ${esc(other.name)}</button>`:''}</div>`:''}
- </section>${renderCheckin('home')}<details class="card action-sheet note-drawer" id="daily-drawer"><summary><strong>Recados de hoje</strong><small>${currentDaily.myNote?'Seu recado tá salvo':'O cantinho dos recados'}</small></summary><div class="sheet-body">${renderDaily(currentDaily,'note')}</div></details>
+ </section>${renderCheckin('home')}${glance?`<div class="desire-glance"><span><small>Vontade de namorar</small><strong>${glance}</strong></span><button type="button" class="link" data-act="desire-match-jump">Ver em Nós</button></div>`:''}<details class="card action-sheet note-drawer" id="daily-drawer"><summary><strong>Recados de hoje</strong><small>${currentDaily.myNote?'Seu recado tá salvo':'O cantinho dos recados'}</small></summary><div class="sheet-body">${renderDaily(currentDaily,'note')}</div></details>
  <section class="upcoming-wrap" aria-labelledby="upcoming-title"><div class="row"><h2 id="upcoming-title">Próximas datas</h2><button class="link" type="button" data-act="open-dates">${events.length?'Ver calendário':'Cadastrar datas'}</button></div>${events.length?`<ul class="upcoming-list">${events.map(x=>`<li><span class="upcoming-icon" aria-hidden="true">${x.icon}</span><div><strong>${esc(x.title)}</strong><small>${x.short}${x.detail?' · '+esc(x.detail):''}</small></div><span class="days-until">${esc(x.count)}</span></li>`).join('')}</ul>`:'<p>As contagens aparecem quando vocês cadastram as datas.</p>'}</section></div>`;
 }
 function createDialog(title,body,origin){
@@ -221,8 +225,8 @@ function calendar(){
  <div class="calendar-sections"><details class="card action-sheet" id="date-archive"><summary><strong>Nossas datas</strong><small>Aniversários e casamento</small></summary><div class="sheet-body">${renderDaily(currentDaily,'dates')}</div></details><div data-cycle-root>${renderCycle(user.uid,today())}</div><details class="card action-sheet calendar-archive" id="history-sheet"><summary><strong>Histórico e conquistas</strong><small>Momentos dos últimos meses</small></summary><div class="sheet-body">${report()}</div></details></div></div>`;
 }
 function renderCheckin(placement='couple'){
- const both=mine!==null&&theirs!==null,match=both&&mine>=60&&theirs>=60,done=mine!==null&&myMood.length>0;
- return `<details class="card action-sheet ${placement==='home'?'home-checkin':''}" id="checkin-sheet"><summary><strong>Meu check-in</strong><small>${done?esc(moodsLabel(myMood)):'Escolher meu humor e minha vontade'}</small></summary><div class="stack sheet-body">${moodPicker()}<div class="row"><h3>Minha vontade</h3><b id="draft-label">${draft}% ${mood(draft)}</b></div><input id="desire-range" aria-label="Nível de vontade" type="range" min="0" max="100" step="10" value="${draft}"><div class="row"><small>Hoje não</small><small>Muita vontade</small></div><button data-act="save-desire" ${draftMoods.length?'':'disabled'}>${done?'Atualizar check-in':'Salvar check-in'}</button>${mine!==null||myMood.length?'<button class="link remove-checkin" data-act="delete-desire">Retirar meu check-in</button>':''}</div><div class="stack mutual-checkin sheet-body"><div class="row"><h2>${match?'Deu match! ❤️‍🔥':both?'Cada um no seu ritmo':'O clima de vocês'}</h2><span class="pill">${both?esc(other.name)+' · '+theirs+'% '+mood(theirs):'🔒 Reservado'}</span></div><p>${match?'Vocês dois estão a fim. O convite continua opcional.':both?'A sintonia também é respeitar o momento de cada um.':'A vontade do outro aparece quando os dois responderem.'}</p></div></details>`;
+ const done=mine!==null&&myMood.length>0;
+ return `<details class="card action-sheet ${placement==='home'?'home-checkin':''}" id="checkin-sheet"><summary><strong>Meu check-in</strong><small>${done?esc(moodsLabel(myMood)):'Escolher meu humor e minha vontade'}</small></summary><div class="stack sheet-body">${moodPicker()}<div class="row"><h3>Minha vontade de namorar</h3><b id="draft-label">${draft}% ${mood(draft)}</b></div><input id="desire-range" aria-label="Nível de vontade" type="range" min="0" max="100" step="10" value="${draft}"><div class="row"><small>Hoje não</small><small>Muita vontade</small></div><small>A porcentagem aparece pro outro depois que os dois fizerem o check-in.</small><button data-act="save-desire" ${draftMoods.length?'':'disabled'}>${done?'Atualizar check-in':'Salvar check-in'}</button>${mine!==null||myMood.length?'<button class="link remove-checkin" data-act="delete-desire">Retirar meu check-in</button>':''}</div></details>`;
 }
 function inviteOptions(){
  return inviteGroups.map(([theme,choices])=>`<optgroup label="${theme}">${choices.map(i=>`<option value="${i}">${esc(invitations[user.uid][i])}</option>`).join('')}</optgroup>`).join('');
@@ -253,7 +257,7 @@ function desire(){
  const pending=invites.filter(i=>i.to===user.uid&&i.status==='pending').length;
  const active=invites.filter(i=>i.status==='pending'||i.status==='accepted');
  const closed=invites.filter(i=>!active.includes(i)).slice(0,12);
- return `<div class="page-intro"><div class="eyebrow">Só vocês dois</div><h2>Nós</h2></div><div class="together-layout"><div>${sceneOfUs()}${weekSummaryCard()}</div><div class="together-actions">
+ return `<div class="page-intro"><div class="eyebrow">Só vocês dois</div><h2>Nós</h2></div>${renderDesireMatch({myValue:watchedDay===today()?mine:null,theirValue:watchedDay===today()?theirs:null,partnerName:other.name})}<div class="together-layout"><div>${sceneOfUs()}${weekSummaryCard()}</div><div class="together-actions">
  ${renderCheckin()}
  <details class="card action-sheet" id="invite-sheet"><summary><strong>Convite carinhoso</strong><small>${pending?pending+' pra responder':'Escolher uma frase ou reagir'}</small></summary><div class="stack sheet-body"><div class="quiet-actions invite-reactions"><button class="link" data-act="face-picker">Mandar reação</button>${validReaction(got?.code)?'<button class="link" data-act="inbox-reaction">Ver reação recebida</button>':''}</div>${validReaction(sent?.code)?`<div class="own-reaction"><small>Você mandou: ${esc(faceReactions[sent.code].label)}</small><div class="care-actions"><button class="secondary" data-act="reaction-edit">Editar</button><button class="secondary" data-act="reaction-remove">Remover</button></div></div>`:''}<label for="phrase">Escolher convite</label><select id="phrase">${inviteOptions()}</select><button data-act="invite">Enviar convite</button>${active.map(inviteCard).join('')}${closed.length?`<details class="invite-history"><summary>Convites anteriores</summary>${closed.map(inviteCard).join('')}</details>`:''}</div></details>
  ${dailyQuestion()}</div></div>`;
@@ -280,6 +284,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b|
  if(ia==='open-dates'){navigate('calendar','#date-archive');return}
  if(ia==='our-scene'){navigate('desire','#scene-title');return}
  if(ia==='our-space'){navigate('desire');return}
+ if(ia==='desire-match-jump'){navigate('desire','#desire-match-title');return}
  if(ia==='today'){selected=today();month=dateObj(today().slice(0,7)+'-01');navigate('calendar','#moment-entry h2');return}
  if(ia==='partner-glance'){previewPartner(b);return}
  if(b.dataset.weekDay){showCalendarMoment(b.dataset.weekDay,{from:'week'});return}
